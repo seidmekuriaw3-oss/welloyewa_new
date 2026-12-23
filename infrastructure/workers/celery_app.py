@@ -17,6 +17,8 @@ def create_celery_app() -> Celery:
     Returns:
         Configured Celery app instance
     """
+    from infrastructure.workers.beat_schedule import beat_schedule
+
     # Create Celery app
     app = Celery(
         "wolloyewa",
@@ -77,8 +79,8 @@ def create_celery_app() -> Celery:
             "infrastructure.workers.tasks.send_email_task": {"rate_limit": "10/m"},
             "infrastructure.workers.tasks.send_sms_task": {"rate_limit": "5/m"},
         },
-        # Beat schedule (will be defined in beat_schedule.py)
-        beat_schedule={},
+        # Periodic task schedule
+        beat_schedule=beat_schedule,
         # Timezone
         timezone=settings.TIMEZONE,
         enable_utc=True,

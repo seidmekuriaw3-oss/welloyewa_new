@@ -348,9 +348,25 @@ async def readiness_probe():
     return {"ready": True}
 
 
+@app.get("/health/ready")
+async def health_readiness_alias():
+    from core.monitoring.health_checks import health_checker
+
+    is_ready = await health_checker.is_ready()
+    return JSONResponse(
+        status_code=200 if is_ready else 503,
+        content={"ready": is_ready, "service": settings.PROJECT_NAME},
+    )
+
+
 @app.get("/live")
 async def liveness_probe():
     return {"alive": True}
+
+
+@app.get("/health/live")
+async def health_liveness_alias():
+    return await liveness_probe()
 
 
 def register_routers() -> None:
