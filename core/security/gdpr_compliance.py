@@ -177,11 +177,17 @@ class GDPRCompliance:
     - Consent management
     """
 
-    def __init__(self):
+    def __init__(self, data_store: dict[str, dict[str, Any]] | None = None):
+        if settings.ENVIRONMENT == "production":
+            raise RuntimeError(
+                "In-memory GDPR subject-request storage is not available in production; "
+                "provide a durable compliance repository before constructing GDPRCompliance."
+            )
         self._requests: list[DataSubjectRequest] = []
         self._consent_manager = ConsentManager()
         self._data_retention_days = settings.DATA_RETENTION_DAYS
-        self._data_store: dict[str, dict[str, Any]] = {}  # Simulated data store
+        # Development/testing only. Request state and data are process-local.
+        self._data_store = data_store if data_store is not None else {}
 
     def request_data_access(self, user_id: int) -> DataSubjectRequest:
         """Handle right to access request (GDPR Article 15)."""

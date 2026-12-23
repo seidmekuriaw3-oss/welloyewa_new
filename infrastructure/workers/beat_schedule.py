@@ -42,11 +42,6 @@ beat_schedule = {
         "schedule": crontab(minute=0, hour=9, day_of_week="mon,wed,fri"),  # MWF at 9:00 AM
         "options": {"queue": "maintenance"},
     },
-    "update-inventory-sync": {
-        "task": "update_inventory",
-        "schedule": crontab(minute=30, hour=2),  # Daily at 2:30 AM
-        "options": {"queue": "maintenance"},
-    },
     # Maintenance tasks
     "cleanup-expired-reservations": {
         "task": "cleanup_expired_reservations",
@@ -58,16 +53,6 @@ beat_schedule = {
         "schedule": crontab(minute=0, hour=0),  # Daily at midnight
         "options": {"queue": "maintenance"},
     },
-    "cleanup-old-sessions": {
-        "task": "cleanup_old_sessions",
-        "schedule": crontab(minute=0, hour=4),  # Daily at 4:00 AM
-        "options": {"queue": "maintenance"},
-    },
-    "cleanup-old-audit-logs": {
-        "task": "cleanup_old_audit_logs",
-        "schedule": crontab(minute=0, hour=5, day_of_month=1),  # Monthly on 1st day
-        "options": {"queue": "maintenance"},
-    },
     # Health checks
     "send-health-report": {
         "task": "send_health_report",
@@ -75,33 +60,6 @@ beat_schedule = {
         "options": {"queue": "maintenance"},
     },
     # Payment tasks
-    "verify-pending-payments": {
-        "task": "verify_pending_payments",
-        "schedule": timedelta(minutes=15),  # Every 15 minutes
-        "options": {"queue": "payment"},
-    },
-    "process-recurring-payments": {
-        "task": "process_recurring_payments",
-        "schedule": crontab(minute=0, hour=6),  # Daily at 6:00 AM
-        "options": {"queue": "payment"},
-    },
-    # Email tasks
-    "send-pending-newsletters": {
-        "task": "send_pending_newsletters",
-        "schedule": crontab(minute=0, hour=10),  # Daily at 10:00 AM
-        "options": {"queue": "email"},
-    },
-    # Cart cleanup
-    "cleanup-abandoned-carts": {
-        "task": "cleanup_abandoned_carts",
-        "schedule": timedelta(hours=1),  # Every hour
-        "options": {"queue": "maintenance"},
-    },
-    "send-cart-reminders": {
-        "task": "send_cart_reminders",
-        "schedule": crontab(minute=0, hour=18),  # Daily at 6:00 PM
-        "options": {"queue": "email"},
-    },
 }
 
 
