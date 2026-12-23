@@ -103,6 +103,23 @@ pip install -r requirements.txt
 
 Create `.env` from the required settings below. Never commit `.env` or share its values in logs, screenshots, issues, or chat.
 
+### Dependency and lockfile workflow
+
+The repository uses Poetry metadata in `pyproject.toml` and pip-compatible requirement files.
+The lockfile is the reproducible source for Poetry builds:
+
+```bash
+py -3.11 -m pip install "poetry==1.7.1"
+py -3.11 -m poetry lock --no-update
+py -3.11 -m poetry install --with dev --no-interaction --no-ansi
+```
+
+For Docker and CI, continue installing the runtime and development requirement files explicitly:
+
+```bash
+python -m pip install -r requirements.txt -r requirements-dev.txt
+```
+
 ## Configuration
 
 | Variable | Purpose | Local value |
