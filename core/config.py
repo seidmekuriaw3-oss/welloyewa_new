@@ -3,6 +3,7 @@
 # ============================
 """Application configuration management using Pydantic settings."""
 
+import json
 import secrets
 from functools import lru_cache
 from urllib.parse import quote, urlsplit
@@ -274,7 +275,15 @@ class Settings(BaseSettings):
     def parse_cors_origins(cls, v):
         """Parse CORS origins from string or list."""
         if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
+            value = v.strip()
+            if value.startswith("["):
+                try:
+                    parsed = json.loads(value)
+                    if isinstance(parsed, list):
+                        return [str(origin).strip() for origin in parsed if str(origin).strip()]
+                except json.JSONDecodeError:
+                    pass
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
         return v
 
     @field_validator("ALLOWED_HOSTS", mode="before")
@@ -282,7 +291,15 @@ class Settings(BaseSettings):
     def parse_allowed_hosts(cls, v):
         """Parse allowed hosts from string or list."""
         if isinstance(v, str):
-            return [host.strip() for host in v.split(",") if host.strip()]
+            value = v.strip()
+            if value.startswith("["):
+                try:
+                    parsed = json.loads(value)
+                    if isinstance(parsed, list):
+                        return [str(host).strip() for host in parsed if str(host).strip()]
+                except json.JSONDecodeError:
+                    pass
+            return [host.strip() for host in value.split(",") if host.strip()]
         return v
 
     @field_validator("SECRET_KEY", "JWT_SECRET_KEY", mode="before")
@@ -298,6 +315,27 @@ class Settings(BaseSettings):
         """Reject insecure production defaults and derive allowlists from Replit domains."""
         if self.ENVIRONMENT != "production":
             return self
+
+        def is_placeholder(name: str, value: str | None) -> bool:
+            if not value:
+                return True
+            normalized = value.strip().lower()
+            if not normalized:
+                return True
+            if name == "ENCRYPTION_KEY":
+                return "change_me" in normalized
+            return any(
+                marker in normalized
+                for marker in (
+                    "change_me",
+                    "placeholder",
+                    "example",
+                    "dummy",
+                    "test_pass",
+                    "test_secret",
+                    "dev-only",
+                )
+            )
 
         required = (
             "SECRET_KEY",
@@ -344,10 +382,37 @@ class Settings(BaseSettings):
             ("DATABASE_URL", self.DATABASE_URL or ""),
             ("REDIS_URL", self.REDIS_URL or ""),
         ):
-            if not value or "CHANGE_ME" in value:
-                raise ValueError(f"{name} must be configured and cannot contain a CHANGE_ME placeholder.")
+            if is_placeholder(name, value):
+                raise ValueError(
+                    f"{name} must be configured and cannot contain a placeholder value."
+                )
             if name in {"SECRET_KEY", "JWT_SECRET_KEY", "TELEGRAM_WEBHOOK_SECRET"} and len(value) < 32:
                 raise ValueError(f"{name} must be at least 32 characters long.")
+
+        optional_secret_fields = (
+            "CHAPA_SECRET_KEY",
+            "CHAPA_WEBHOOK_SECRET",
+            "TELEBIRR_APP_ID",
+            "TELEBIRR_APP_KEY",
+            "TELEBIRR_SHORT_CODE",
+            "CBE_BIRR_MERCHANT_ID",
+            "CBE_BIRR_TERMINAL_ID",
+            "CBE_BIRR_SECRET_KEY",
+            "CLOUDINARY_CLOUD_NAME",
+            "CLOUDINARY_API_KEY",
+            "CLOUDINARY_API_SECRET",
+            "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY",
+            "SMTP_PASSWORD",
+            "SMS_API_KEY",
+            "SENTRY_DSN",
+            "GOOGLE_MAPS_API_KEY",
+            "CDN_PURGE_KEY",
+        )
+        for name in optional_secret_fields:
+            value = getattr(self, name, None)
+            if value and is_placeholder(name, str(value)):
+                raise ValueError(f"{name} cannot contain a placeholder value in production.")
 
         try:
             Fernet(self.ENCRYPTION_KEY.encode("utf-8"))

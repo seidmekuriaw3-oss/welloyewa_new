@@ -53,6 +53,11 @@ prof/
 .env
 .env.local
 .env.*.local
+!.env.example
+devops/environments/*.env
+!devops/environments/*.env.example
+**/*.env
+!**/*.env.example
 .dev_encryption_key
 .secrets
 .secrets.*
