@@ -146,7 +146,6 @@ test.db
 test_output/
 test_reports/
 junit.xml
-tests/
 
 # ============================
 # Docker
@@ -159,8 +158,6 @@ docker-compose.*.yml
 .docker/
 docker_data/
 volumes/
-Dockerfile
-Dockerfile.dev
 .dockerignore
 
 # ============================

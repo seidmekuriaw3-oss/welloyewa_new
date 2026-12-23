@@ -118,12 +118,41 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:${PORT:-8080}/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:${PORT:-8080}/live"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 20s
     networks:
       - wolloyewa_network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ============================
+  # Database Migrations (One-shot)
+  # ============================
+  migration:
+    profiles:
+      - migration
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: wolloyewa_migration
+    restart: "no"
+    environment:
+      <<: *common-app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - wolloyewa_network
+    command: ["sh", "-c", "alembic upgrade head"]
     logging:
       driver: "json-file"
       options:
@@ -134,6 +163,8 @@ services:
   # Cloudflare Quick Tunnel
   # ============================
   cloudflared:
+    profiles:
+      - tunnel
     image: cloudflare/cloudflared:latest
     container_name: wolloyewa_cloudflared
     restart: unless-stopped
@@ -221,6 +252,8 @@ services:
   # Flower (Celery Monitoring)
   # ============================
   flower:
+    profiles:
+      - monitoring
     build:
       context: .
       dockerfile: Dockerfile
@@ -233,8 +266,10 @@ services:
     ports:
       - "127.0.0.1:5555:5555"
     depends_on:
-      - redis
-      - celery_worker
+      redis:
+        condition: service_healthy
+      celery_worker:
+        condition: service_healthy
     networks:
       - wolloyewa_network
     healthcheck:
@@ -259,7 +294,7 @@ services:
     ports:
       - "80:80"
     volumes:
-      - ./devops/nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+      - ${NGINX_CONFIG:-./devops/nginx/nginx.conf}:/etc/nginx/nginx.conf:ro
       - ./bot/web_app/static:/var/www/static:ro
       - ./media:/var/www/media:ro
     depends_on:
@@ -283,6 +318,8 @@ services:
   # Prometheus (Metrics Collection)
   # ============================
   prometheus:
+    profiles:
+      - monitoring
     image: prom/prometheus:v2.48.0
     container_name: wolloyewa_prometheus
     restart: unless-stopped
@@ -308,6 +345,8 @@ services:
   # Grafana (Visualization)
   # ============================
   grafana:
+    profiles:
+      - monitoring
     image: grafana/grafana:10.2.2
     container_name: wolloyewa_grafana
     restart: unless-stopped
@@ -321,7 +360,8 @@ services:
       - ./devops/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
       - grafana_data:/var/lib/grafana
     depends_on:
-      - prometheus
+      prometheus:
+        condition: service_started
     networks:
       - wolloyewa_network
     logging:

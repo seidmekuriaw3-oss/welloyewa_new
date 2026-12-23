@@ -119,8 +119,10 @@ main() {
     wait_for_db
     wait_for_redis
     
-    # Run migrations
-    run_migrations
+    # Run migrations only for an explicitly requested one-shot migration entrypoint.
+    if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
+        run_migrations
+    fi
     
     # Seed database (development only)
     seed_database

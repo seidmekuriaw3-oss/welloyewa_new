@@ -11,6 +11,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_DEFAULT_TIMEOUT=300 \
+    PIP_RETRIES=5 \
     DEBIAN_FRONTEND=noninteractive
 
 # Install system dependencies for development
@@ -55,8 +57,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean
 
 # Install development Python packages globally
-RUN pip install --upgrade pip && \
-    pip install \
+RUN pip install --upgrade --timeout 300 --retries 5 pip && \
+    pip install --timeout 300 --retries 5 \
     # Debugging
     debugpy \
     ipython \
@@ -93,7 +95,7 @@ WORKDIR /app
 COPY requirements.txt requirements-dev.txt ./
 
 # Install Python dependencies
-RUN pip install --no-cache-dir -r requirements-dev.txt
+RUN pip install --no-cache-dir --timeout 300 --retries 5 -r requirements-dev.txt
 
 # Copy the entire project
 COPY . .

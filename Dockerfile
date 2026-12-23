@@ -14,7 +14,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    POETRY_VERSION=1.7.1
+    PIP_DEFAULT_TIMEOUT=300 \
+    PIP_RETRIES=5 \
+    POETRY_VERSION=1.7.1 \
+    POETRY_REQUESTS_TIMEOUT=300 \
+    POETRY_REQUESTS_MAX_RETRIES=5 \
+    POETRY_INSTALLER_MAX_WORKERS=2
 
 # Install system dependencies for building Python packages
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -44,7 +49,7 @@ COPY pyproject.toml poetry.lock* ./
 RUN python -m venv /opt/venv && \
     /opt/venv/bin/pip install --upgrade pip && \
     poetry config virtualenvs.create false && \
-    poetry config installer.max-workers 4 && \
+    poetry config installer.max-workers 2 && \
     VIRTUAL_ENV=/opt/venv PATH="/opt/venv/bin:$PATH" \
     poetry install --no-interaction --no-ansi --no-root --only main
 
@@ -148,8 +153,9 @@ EXPOSE 8000 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f "http://localhost:${PORT:-8000}/health" || exit 1
 
-# Run with gunicorn for production
-CMD ["sh", "-c", "alembic upgrade head && exec gunicorn main:app --workers ${WEB_CONCURRENCY:-4} --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:${PORT:-8000} --access-logfile - --error-logfile - --log-level info"]
+# Run with gunicorn for production.
+# Database migrations are intentionally a separate one-shot migration service.
+CMD ["sh", "-c", "exec gunicorn main:app --workers ${WEB_CONCURRENCY:-4} --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:${PORT:-8000} --access-logfile - --error-logfile - --log-level info"]
 
 # ============================
 # STAGE 4: Worker (Celery)
