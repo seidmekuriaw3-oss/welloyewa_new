@@ -1907,6 +1907,7 @@ async def get_products(
 
     return JSONResponse(
         content={"items": items, "total": total, "page": page, "page_size": page_size},
+        media_type="application/json; charset=utf-8",
         headers={"Cache-Control": "no-store"},
     )
 

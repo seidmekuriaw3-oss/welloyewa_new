@@ -24,11 +24,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym, validat
 
 from apps.common.models import (
     BaseModel,
-    CaseInsensitiveEnum as SQLEnum,
     MetadataMixin,
     SoftDeleteMixin,
     TimestampMixin,
 )
+from apps.common.models import (
+    CaseInsensitiveEnum as SQLEnum,
+)
+from apps.products.text_encoding import repair_cp437_mojibake
 from core.constants import ProductCategory, ProductStatus, enum_values, normalize_enum_value
 
 if TYPE_CHECKING:
@@ -115,6 +118,10 @@ class Product(BaseModel, TimestampMixin, SoftDeleteMixin, MetadataMixin):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     description_am: Mapped[str | None] = mapped_column(Text, nullable=True)
     short_description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    @validates("name", "name_am", "description", "description_am")
+    def normalize_product_text(self, _key: str, value: str | None) -> str | None:
+        return repair_cp437_mojibake(value)
 
     # Categorization
     category_id: Mapped[int | None] = mapped_column(

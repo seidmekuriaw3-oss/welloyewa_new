@@ -202,10 +202,16 @@ async def test_amharic_homepage_renders_compact_category_browse_controls():
     assert 'id="categoryBrowserSearch"' in html
     assert 'id="homeCategoryPreview"' in html
     assert 'id="homeCategoryPreviewLeaves"' in html
-    assert 'class="home-hero-brand"' in html
+    assert 'class="home-hero-emblem"' in html
+    assert 'welloyewa_logo_favicon.svg' in html
+    assert 'class="home-hero-emblem-fallback"' in html
+    assert 'welloyewa_logo_website_header.svg"\n                     alt="" onerror' not in html
     assert 'class="hero-art-mark"' not in html
     assert 'class="home-video-ads"' in html
     assert 'id="homeVideoAdsTrack"' in html
+    assert 'data-story-ratio="4:5"' in html
+    assert 'id="homeVideoAdsPrevious"' in html
+    assert 'id="homeVideoAdsNext"' in html
     assert 'id="homeVideoAdsEmpty"' in html
     assert "በአሁኑ ጊዜ ምንም የቪዲዮ ማስታወቂያ የለም።" in html
     assert 'id="homeVideoPreview"' in html
@@ -253,6 +259,8 @@ async def test_homepage_video_ads_config_renders_safe_preview_behavior():
     assert "video.muted = true" in html
     assert "video.loop = true" in html
     assert "video.playsInline = true" in html
+    assert "home-video-ad-progress" in html
+    assert "home-video-ad-title" in html
     assert "player.muted = true" in html
     assert "player.loop = true" in html
     assert "player.playsInline = true" in html
@@ -1401,8 +1409,8 @@ async def test_web_products_filter_category_includes_active_descendants():
     product_result.scalars.return_value.all.return_value = [
         SimpleNamespace(
             id=17,
-            name="Kettle",
-            name_am="የውሃ ማፍያ",
+            name="ቀሚስ",
+            name_am="ቀሚስ",
             slug="kettle",
             description="",
             price=Decimal("125.00"),
@@ -1439,8 +1447,12 @@ async def test_web_products_filter_category_includes_active_descendants():
 
     assert payload["total"] == 1
     assert payload["items"][0]["category_id"] == 3
+    assert payload["items"][0]["name"] == "ቀሚስ"
+    assert payload["items"][0]["name_am"] == "ቀሚስ"
     assert payload["items"][0]["city"] == "Bahir Dar"
     assert payload["items"][0]["district"] == "Kebele 01"
+    assert response.headers["content-type"] == "application/json; charset=utf-8"
+    assert "ቀሚስ".encode() in response.body
     assert [1, 2, 3] in bound_values
     assert "active" in bound_values
     assert all(value in bound_values for value in ("amhara", "bahir dar", "kebele 01"))
