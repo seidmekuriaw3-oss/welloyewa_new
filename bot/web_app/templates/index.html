@@ -62,18 +62,14 @@
     <div class="home-discovery-layout">
         <aside class="section home-section home-categories" aria-labelledby="homeCategoriesTitle">
             <div class="section-heading">
-                <div>
-                    <p class="section-kicker">{{ profile_text.get('Shop', 'Shop') }}</p>
-                    <h2 class="section-title" id="homeCategoriesTitle">{{ profile_text.get('Explore categories', 'Explore categories') }}</h2>
-                </div>
-                <a class="section-link home-category-all-link" href="/app/categories?lang={{ page_language|default('am') }}">{{ profile_text.get('All categories', 'All categories') }}</a>
+                <h2 class="section-title" id="homeCategoriesTitle">{{ profile_text.get('Categories', 'Categories') }}</h2>
+                <a class="section-link home-category-all-link" href="/app/categories?lang={{ page_language|default('am') }}">
+                    {{ profile_text.get('More', 'More') }} <span aria-hidden="true">›</span>
+                </a>
             </div>
             <div class="category-grid" id="homeCatGrid" aria-live="polite">
                 <div class="home-grid-message" role="status">{{ profile_text.get('ምድቦች በመጫን ላይ…', 'Loading categories…') }}</div>
             </div>
-            <button type="button" class="home-category-more" onclick="window.openCategoryBrowser()">
-                {{ profile_text.get('More / All categories', 'More / All categories') }} <span aria-hidden="true">›</span>
-            </button>
         </aside>
         <div class="home-category-preview" id="homeCategoryPreview" hidden role="region"
              aria-label="{{ profile_text.get('Category subcategories', 'የምድብ ንዑስ ምድቦች' if page_language|default('am') == 'am' else 'Category subcategories') }}">
@@ -203,6 +199,7 @@ function flattenCategories(categories, depth = 0) {
 
 function syncBrowseUrl() {
     const params = new URLSearchParams(window.location.search);
+    params.set('lang', PAGE_LANGUAGE);
     if (activeCatId === null) params.delete('category');
     else params.set('category', String(activeCatId));
     if (currentSearch) params.set('q', currentSearch);
@@ -362,6 +359,7 @@ async function loadHomeProds(append = false) {
     }
 
     const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
+    params.set('lang', PAGE_LANGUAGE);
     if (activeCatId !== null) params.set('category_id', String(activeCatId));
     if (currentSearch) params.set('q', currentSearch);
     if (locationRegion) params.set('region', locationRegion);
@@ -476,8 +474,8 @@ function initHomeCategoryPreview(grid, categories) {
         preview.style.top = `${top}px`;
     };
     const categoryName = category => PAGE_LANGUAGE === 'am'
-        ? (category.name_am || category.name || category.slug || 'ምድብ')
-        : (category.name || category.name_am || category.slug || 'Category');
+        ? (category.name_am || category.name || category.slug || pageText('Category'))
+        : (category.name || category.name_am || category.slug || pageText('Category'));
     const categoryHref = category => {
         const params = new URLSearchParams({
             category: String(category.id),
@@ -829,7 +827,10 @@ function initHomeVideoAds() {
 async function loadHomeCats() {
     const grid = document.getElementById('homeCatGrid');
     try {
-        const response = await fetch('/app/api/categories', { cache: 'no-store' });
+        const response = await fetch(
+            `/app/api/categories?lang=${encodeURIComponent(PAGE_LANGUAGE)}`,
+            { cache: 'no-store' }
+        );
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const categories = await response.json();
         if (!Array.isArray(categories)) throw new Error('Invalid category response');
@@ -866,8 +867,8 @@ async function loadHomeCats() {
         grid.innerHTML = allCategoriesButton + items.map(category => {
             const isActive = Number(category.id) === activeCatId;
             const categoryName = PAGE_LANGUAGE === 'am'
-                ? (category.name_am || category.name || category.slug || 'ምድብ')
-                : (category.name || category.name_am || category.slug || 'Category');
+                ? (category.name_am || category.name || category.slug || pageText('Category'))
+                : (category.name || category.name_am || category.slug || pageText('Category'));
             const count = Number(category.product_count);
             const countLabel = Number.isFinite(count) ? Math.max(0, Math.floor(count)).toLocaleString() : '0';
             const children = Array.isArray(category.children) ? category.children : [];
@@ -989,7 +990,10 @@ function renderLocationSearchResults() {
 
 async function loadLocations() {
     try {
-        const response = await fetch('/app/api/locations', { cache: 'no-store' });
+        const response = await fetch(
+            `/app/api/locations?lang=${encodeURIComponent(PAGE_LANGUAGE)}`,
+            { cache: 'no-store' }
+        );
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const locations = await response.json();
         if (!Array.isArray(locations)) throw new Error('Invalid location response');

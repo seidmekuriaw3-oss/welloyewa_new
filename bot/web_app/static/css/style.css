@@ -2508,6 +2508,11 @@ button:disabled { cursor: not-allowed; opacity: .65; }
     padding-block: 8px;
   }
   .nav-primary-links { justify-content: center; }
+  .home-categories {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 @media (max-width: 999px) {

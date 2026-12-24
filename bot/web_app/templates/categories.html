@@ -14,7 +14,7 @@
     </label>
     <button type="button" class="category-browse-trigger"
             onclick="window.openCategoryBrowser(document.getElementById('categorySearch').value)">
-        {{ profile_text.get('More / All categories', 'More / All categories') }} <span aria-hidden="true">›</span>
+        {{ profile_text.get('Browse categories', 'Browse categories') }} <span aria-hidden="true">›</span>
     </button>
 </div>
 
@@ -59,8 +59,8 @@ function renderCategoryNode(category) {
         ? `<img class="ci" src="${he(imageUrl)}" alt="" loading="lazy">`
         : `<span class="ci" aria-hidden="true">${catIcon(category.name || category.slug)}</span>`;
     const categoryName = PAGE_LANGUAGE === 'am'
-        ? (category.name_am || category.name || category.slug || 'Category')
-        : (category.name || category.name_am || category.slug || 'Category');
+        ? (category.name_am || category.name || category.slug || pageText('Category'))
+        : (category.name || category.name_am || category.slug || pageText('Category'));
     const count = Number(category.product_count);
     const safeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
     const detail = PAGE_LANGUAGE === 'am' && category.name_am
@@ -144,7 +144,10 @@ async function loadCategories() {
     const grid = document.getElementById('catGridFull');
     const tools = document.getElementById('categoryTools');
     try {
-        const response = await fetch('/app/api/categories', { cache: 'no-store' });
+        const response = await fetch(
+            `/app/api/categories?lang=${encodeURIComponent(PAGE_LANGUAGE)}`,
+            { cache: 'no-store' }
+        );
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
         if (!Array.isArray(data)) throw new Error('Invalid category response');

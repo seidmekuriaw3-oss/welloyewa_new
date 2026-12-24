@@ -194,8 +194,8 @@ async def test_amharic_homepage_renders_compact_category_browse_controls():
     assert html.index('id="globalSearch"') < html.index('id="openLocationPicker"') < html.index('id="productsSection"')
     assert html.count('id="openLocationPicker"') == 1
     assert 'id="locationPicker"' in html
-    assert 'aria-controls="categoryBrowser"' in html
-    assert 'onclick="window.openCategoryBrowser()"' in html
+    assert 'href="/app/categories?lang=am"' in html
+    assert 'id="navCategoryToggle"' not in html
     assert 'id="categoryMegaMenu"' not in html
     assert 'id="categoryBrowser"' in html
     assert 'id="categoryBrowserBack"' in html
@@ -228,11 +228,81 @@ async def test_amharic_homepage_renders_compact_category_browse_controls():
     assert "focusin" in html
     assert "is-single-level" in html
     assert r"\u1270\u1328\u121b\u122a \u1295\u12d1\u1235 \u121d\u12f5\u1266\u127d\u1295 \u1208\u121b\u12e8\u1275" in html
-    assert 'class="home-category-more"' in html
+    assert 'id="homeCategoriesTitle"' in html
+    assert 'class="section-link home-category-all-link"' in html
+    assert 'class="home-category-more"' not in html
     assert 'class="nav-sell-link"' in html
     assert "ሁሉም ምድቦች" in html
     assert "\u203a" in html
     assert "\ufffd" not in html
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("language", "location", "featured", "video_ads", "categories", "more", "sell", "category"),
+    [
+        (
+            "am",
+            "መላ ኢትዮጵያ",
+            "ተለይተው የቀረቡ",
+            "የቪዲዮ ማስታወቂያዎች",
+            "ምድቦች",
+            "ተጨማሪ",
+            "ሽያጭ / ማስታወቂያ",
+            "ምድብ",
+        ),
+        (
+            "en",
+            "All Ethiopia",
+            "Featured",
+            "Video ads",
+            "Categories",
+            "More",
+            "Sell / Post",
+            "Category",
+        ),
+        (
+            "om",
+            "Itoophiyaa guutuu",
+            "Kan filataman",
+            "Beeksisa viidiyoo",
+            "Ramaddii",
+            "Dabalata",
+            "Gurgurtaa / Beeksisa",
+            "Ramaddii",
+        ),
+    ],
+)
+async def test_storefront_discovery_copy_renders_in_all_supported_languages(
+    language, location, featured, video_ads, categories, more, sell, category
+):
+    from bot.web_app.router import categories_page, index_page
+
+    request = SimpleNamespace(query_params={"lang": language})
+    home_response = await index_page(request)
+    home_html = home_response.template.render(home_response.context)
+    categories_response = await categories_page(request)
+    categories_html = categories_response.template.render(categories_response.context)
+
+    assert home_response.context["page_language"] == language
+    assert categories_response.context["page_language"] == language
+    assert f'id="activeLocationLabel">{location}</span>' in home_html
+    assert f'<p class="section-kicker">{featured}</p>' in home_html
+    assert f'<h2 id="homeVideoAdsTitle">{video_ads}</h2>' in home_html
+    assert f'<h2 class="section-title" id="homeCategoriesTitle">{categories}</h2>' in home_html
+    assert f'{more} <span aria-hidden="true">\u203a</span>' in home_html
+    assert f'<span aria-hidden="true">\uff0b</span> {sell}' in home_html
+    assert "|| pageText('All Ethiopia')" in home_html
+    assert "pageText('Category')" in home_html
+    assert f'value="{language}" selected' in home_html
+    assert "params.set('lang', PAGE_LANGUAGE)" in home_html
+    assert "lang=${encodeURIComponent(PAGE_LANGUAGE)}" in home_html
+    assert f'value="{language}" selected' in categories_html
+    assert "pageText('Category')" in categories_html
+    assert "lang=${encodeURIComponent(PAGE_LANGUAGE)}" in categories_html
+    assert f"lang=${{encodeURIComponent('{language}')}}" in home_html
+    assert f"lang=${{encodeURIComponent('{language}')}}" in categories_html
+    assert categories_response.context["profile_text"]["Category"] == category
 
 
 @pytest.mark.asyncio

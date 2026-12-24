@@ -174,10 +174,12 @@
                     </svg>
                     {{ profile_text.get('Categories', 'Categories') }}
                 </a>
+                {% if page != 'home' %}
                 <button type="button" class="nav-category-toggle" id="navCategoryToggle"
-                        aria-label="{{ profile_text.get('Browse categories', 'ምድቦችን ያስሱ' if page_language|default('am') == 'am' else 'Browse categories') }}"
+                        aria-label="{{ profile_text.get('Browse categories', 'Browse categories') }}"
                         aria-haspopup="dialog" aria-controls="categoryBrowser"
                         onclick="window.openCategoryBrowser()">⌄</button>
+                {% endif %}
             </div>
             <a href="/app/profile?lang={{ page_language|default('am') }}" class="nav-primary-link {% if page == 'profile' %}active{% endif %}"
                title="{{ profile_text.get('Profile', 'Profile') }}" data-tooltip="{{ profile_text.get('Profile', 'Profile') }}"
@@ -315,6 +317,7 @@
     </a>
 </nav>
 
+<script>window.WEB_APP_LANGUAGE = {{ page_language|default('am')|tojson }};</script>
 <script src="/app/static/js/app.js?v=brand-scan-1"></script>
 
 <script>
@@ -409,7 +412,10 @@ let storeCategoryTreePromise = null;
 
 async function loadStoreCategoryTree() {
     if (!storeCategoryTreePromise) {
-        storeCategoryTreePromise = fetch('/app/api/categories', { cache: 'no-store' })
+        storeCategoryTreePromise = fetch(
+            `/app/api/categories?lang=${encodeURIComponent('{{ page_language|default("am") }}')}`,
+            { cache: 'no-store' }
+        )
             .then(response => {
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 return response.json();
@@ -438,8 +444,8 @@ function initCategoryBrowser() {
     const path = [];
     const language = '{{ page_language|default("am") }}';
     const categoryName = category => language === 'am'
-        ? (category.name_am || category.name || category.slug || 'ምድብ')
-        : (category.name || category.name_am || category.slug || 'Category');
+        ? (category.name_am || category.name || category.slug || '{{ profile_text.get("Category", "ምድብ") }}')
+        : (category.name || category.name_am || category.slug || '{{ profile_text.get("Category", "Category") }}');
     const categoryHref = category =>
         `/app/?${new URLSearchParams({ category: String(category.id), lang: language }).toString()}#productsSection`;
     const productCount = category => {
@@ -663,8 +669,8 @@ async function initCategoryMegaMenu() {
         if (!Array.isArray(categories) || !categories.length) return;
 
         const nameFor = category => '{{ page_language|default("am") }}' === 'am'
-                ? (category.name_am || category.name || category.slug || 'ምድብ')
-                : (category.name || category.name_am || category.slug || 'Category');
+                ? (category.name_am || category.name || category.slug || '{{ profile_text.get("Category", "ምድብ") }}')
+                : (category.name || category.name_am || category.slug || '{{ profile_text.get("Category", "Category") }}');
         const appendCount = (element, category) => {
             const count = Number(category.product_count);
             const badge = document.createElement('span');

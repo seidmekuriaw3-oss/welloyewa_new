@@ -2,6 +2,10 @@
 
 const API_BASE = '/app/api';
 
+function localizedWebAppText(value) {
+  return window.localizeWebAppText ? window.localizeWebAppText(value) : value;
+}
+
 function loadSavedCart() {
   try {
     const savedItems = JSON.parse(localStorage.getItem('wolloyewa_cart') || '[]');
@@ -44,7 +48,8 @@ const cart = {
     }
     this.save();
     this.updateBadge();
-    showToast(`${product.name} added to cart ✓`);
+    const addedToCart = localizedWebAppText('added to cart');
+    showToast(`${product.name} ${addedToCart} ✓`);
   },
 
   remove(productId) {
@@ -134,7 +139,7 @@ async function getWebAppAccessToken(forceRefresh = false) {
 
 async function authenticatedFetch(url, options = {}) {
   let token = await getWebAppAccessToken();
-  if (!token) throw new Error('Please sign in to continue.');
+  if (!token) throw new Error(localizedWebAppText('Please sign in to continue.'));
 
   const send = accessToken => fetch(url, {
     ...options,
@@ -211,7 +216,7 @@ window.resetUserProfileAvatars = resetUserProfileAvatars;
 
 async function uploadUserProfileImage(file, onProgress = () => {}) {
   let token = await getWebAppAccessToken();
-  if (!token) throw new Error('Could not upload the profile photo.');
+  if (!token) throw new Error(localizedWebAppText('Could not upload the profile photo.'));
 
   const send = accessToken => new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -239,13 +244,13 @@ async function uploadUserProfileImage(file, onProgress = () => {}) {
   let response = await send(token);
   if (response.status === 401) {
     token = await getWebAppAccessToken(true);
-    if (!token) throw new Error('Could not upload the profile photo.');
+    if (!token) throw new Error(localizedWebAppText('Could not upload the profile photo.'));
     response = await send(token);
   }
   if (response.status < 200 || response.status >= 300) {
     const detail = response.result.detail;
-    throw new Error(Array.isArray(detail) ? detail.map(item => item.msg).join(' ') : detail
-      || 'Could not upload the profile photo.');
+    const message = Array.isArray(detail) ? detail.map(item => item.msg).join(' ') : detail;
+    throw new Error(localizedWebAppText(message || 'Could not upload the profile photo.'));
   }
   onProgress(1);
   return response.result;
@@ -257,7 +262,7 @@ async function removeUserProfileImage() {
   });
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
-    throw new Error(result.detail || 'Could not remove the profile image.');
+    throw new Error(localizedWebAppText(result.detail || 'Could not remove the profile image.'));
   }
   return response.json();
 }
@@ -275,7 +280,7 @@ async function updateWishlistOnServer(productId, shouldSave) {
   );
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
-    throw new Error(result.detail || 'Saved products could not be updated.');
+    throw new Error(localizedWebAppText(result.detail || 'Saved products could not be updated.'));
   }
   return true;
 }
@@ -294,7 +299,7 @@ async function syncWishlistWithServer() {
   });
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
-    throw new Error(result.detail || 'Saved products could not be synchronized.');
+    throw new Error(localizedWebAppText(result.detail || 'Saved products could not be synchronized.'));
   }
 
   const result = await response.json();
@@ -423,17 +428,27 @@ function getCategoryEmoji(cat) {
 
 // Fetch products from API
 async function fetchProducts(params = {}) {
-  const qs = new URLSearchParams(params).toString();
+  const query = new URLSearchParams(params);
+  query.set('lang', getWebAppLanguage());
+  const qs = query.toString();
   const res = await fetch(`${API_BASE}/products${qs ? '?' + qs : ''}`);
-  if (!res.ok) throw new Error('Failed to load products');
+  if (!res.ok) throw new Error(localizedWebAppText('Failed to load products'));
   return res.json();
 }
 
 // Fetch single product
 async function fetchProduct(id) {
-  const res = await fetch(`${API_BASE}/product/${id}`);
-  if (!res.ok) throw new Error('Product not found');
+  const query = new URLSearchParams({ lang: getWebAppLanguage() });
+  const res = await fetch(`${API_BASE}/product/${id}?${query}`);
+  if (!res.ok) throw new Error(localizedWebAppText('Product not found'));
   return res.json();
+}
+
+function getWebAppLanguage() {
+  const selectedLanguage = document.getElementById('languageSelector')?.value
+    || window.WEB_APP_LANGUAGE
+    || new URLSearchParams(window.location.search).get('lang');
+  return ['am', 'en', 'om'].includes(selectedLanguage) ? selectedLanguage : 'am';
 }
 
 window.cart = cart;
