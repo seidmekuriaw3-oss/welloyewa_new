@@ -28,7 +28,14 @@
     <section class="home-video-ads" aria-labelledby="homeVideoAdsTitle">
         <div class="home-video-ads-heading">
             <div>
-                <p class="section-kicker">{{ profile_text.get('Featured', 'Featured') }}</p>
+                <p class="section-kicker">{{ profile_text.get(
+                    'Featured',
+                    'ተለይተው የቀረቡ'
+                    if page_language|default('am') == 'am'
+                    else 'Kan filataman'
+                    if page_language|default('am') == 'om'
+                    else 'Featured'
+                ) }}</p>
                 <h2 id="homeVideoAdsTitle">{{ profile_text.get('Video ads', 'የቪዲዮ ማስታወቂያዎች' if page_language|default('am') == 'am' else 'Video ads') }}</h2>
             </div>
             <div class="home-video-ads-controls" id="homeVideoAdsControls" hidden>
@@ -153,7 +160,21 @@ const CAT_ICONS = {
 };
 const PAGE_LANGUAGE = {{ page_language | tojson }};
 const HOME_VIDEO_ADS = {{ video_ads|default([], true)|tojson }};
-const pageText = value => window.localizeWebAppText ? window.localizeWebAppText(value) : value;
+const HOME_BADGE_COPY = {
+    featured: {{ profile_text.get(
+        'Featured',
+        'ተለይተው የቀረቡ'
+        if page_language|default('am') == 'am'
+        else 'Kan filataman'
+        if page_language|default('am') == 'om'
+        else 'Featured'
+    )|tojson }},
+};
+const pageText = value => {
+    const translated = window.localizeWebAppText ? window.localizeWebAppText(value) : value;
+    if (translated && translated !== value) return translated;
+    return value === 'Featured' ? HOME_BADGE_COPY.featured : value;
+};
 const HOME_VIDEO_AD_COPY = {
     empty: {{ profile_text.get('No video ads are available right now.', 'በአሁኑ ጊዜ ምንም የቪዲዮ ማስታወቂያ የለም።' if page_language|default('am') == 'am' else 'No video ads are available right now.')|tojson }},
     watch: {{ profile_text.get('Watch video', 'ቪዲዮ ይመልከቱ' if page_language|default('am') == 'am' else 'Watch video')|tojson }},

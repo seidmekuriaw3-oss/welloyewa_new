@@ -174,12 +174,10 @@
                     </svg>
                     {{ profile_text.get('Categories', 'Categories') }}
                 </a>
-                {% if page != 'home' %}
                 <button type="button" class="nav-category-toggle" id="navCategoryToggle"
                         aria-label="{{ profile_text.get('Browse categories', 'Browse categories') }}"
                         aria-haspopup="dialog" aria-controls="categoryBrowser"
                         onclick="window.openCategoryBrowser()">⌄</button>
-                {% endif %}
             </div>
             <a href="/app/profile?lang={{ page_language|default('am') }}" class="nav-primary-link {% if page == 'profile' %}active{% endif %}"
                title="{{ profile_text.get('Profile', 'Profile') }}" data-tooltip="{{ profile_text.get('Profile', 'Profile') }}"

@@ -181,6 +181,8 @@ async def test_page_routes_render_expected_templates(function_name, template_nam
 
 @pytest.mark.asyncio
 async def test_amharic_homepage_renders_compact_category_browse_controls():
+    from pathlib import Path
+
     from bot.web_app.router import index_page
 
     request = SimpleNamespace(query_params={"lang": "am"})
@@ -194,8 +196,12 @@ async def test_amharic_homepage_renders_compact_category_browse_controls():
     assert html.index('id="globalSearch"') < html.index('id="openLocationPicker"') < html.index('id="productsSection"')
     assert html.count('id="openLocationPicker"') == 1
     assert 'id="locationPicker"' in html
+    assert '<body class="page-home">' in html
     assert 'href="/app/categories?lang=am"' in html
-    assert 'id="navCategoryToggle"' not in html
+    assert 'id="navCategoryMenu"' in html
+    assert 'id="navCategoryToggle"' in html
+    nav_css = Path(__file__).resolve().parents[2] / "bot" / "web_app" / "static" / "css" / "nav.css"
+    assert "body.page-home .nav-category-menu { display: none; }" in nav_css.read_text(encoding="utf-8")
     assert 'id="categoryMegaMenu"' not in html
     assert 'id="categoryBrowser"' in html
     assert 'id="categoryBrowserBack"' in html
@@ -276,6 +282,8 @@ async def test_amharic_homepage_renders_compact_category_browse_controls():
 async def test_storefront_discovery_copy_renders_in_all_supported_languages(
     language, location, featured, video_ads, categories, more, sell, category
 ):
+    import json
+
     from bot.web_app.router import categories_page, index_page
 
     request = SimpleNamespace(query_params={"lang": language})
@@ -290,6 +298,9 @@ async def test_storefront_discovery_copy_renders_in_all_supported_languages(
     assert f'<p class="section-kicker">{featured}</p>' in home_html
     assert f'<h2 id="homeVideoAdsTitle">{video_ads}</h2>' in home_html
     assert f'<h2 class="section-title" id="homeCategoriesTitle">{categories}</h2>' in home_html
+    assert f"featured: {json.dumps(featured, ensure_ascii=True)}," in home_html
+    assert "HOME_BADGE_COPY" in home_html
+    assert home_response.context["profile_text"]["Featured"] == featured
     assert f'{more} <span aria-hidden="true">\u203a</span>' in home_html
     assert f'<span aria-hidden="true">\uff0b</span> {sell}' in home_html
     assert "|| pageText('All Ethiopia')" in home_html
@@ -303,6 +314,18 @@ async def test_storefront_discovery_copy_renders_in_all_supported_languages(
     assert f"lang=${{encodeURIComponent('{language}')}}" in home_html
     assert f"lang=${{encodeURIComponent('{language}')}}" in categories_html
     assert categories_response.context["profile_text"]["Category"] == category
+
+
+@pytest.mark.asyncio
+async def test_non_home_pages_keep_the_category_navigation_control():
+    from bot.web_app.router import categories_page
+
+    response = await categories_page(SimpleNamespace(query_params={"lang": "om"}))
+    html = response.template.render(response.context)
+
+    assert '<body class="page-categories">' in html
+    assert 'class="nav-category-menu" id="navCategoryMenu"' in html
+    assert 'class="nav-category-toggle" id="navCategoryToggle"' in html
 
 
 @pytest.mark.asyncio

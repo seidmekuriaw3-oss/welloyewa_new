@@ -18,6 +18,7 @@
 /* ── Search input ── */
 .nav-search { flex: 1; min-width: 0; }
 .nav-search input { font-size: 13px; }
+body.page-home .nav-category-menu { display: none; }
 
 /* ── Drawer item spacing ── */
 .drawer-item { justify-content: flex-start; }
