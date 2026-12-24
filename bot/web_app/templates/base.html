@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_app_icon.svg">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link rel="stylesheet" href="/app/static/css/style.css?v=marketplace-discovery-6">
-    <link rel="stylesheet" href="/app/static/css/nav.css?v=dashboard-redesign">
+    <link rel="stylesheet" href="/app/static/css/nav.css?v=brand-scan-layers-1">
     {% block head %}{% endblock %}
 <style>
 /* ── Search autocomplete dropdown ── */
@@ -127,6 +127,19 @@
     <div class="nav-inner">
         <a href="/app/?lang={{ page_language|default('am') }}" class="nav-logo" aria-label="Wolloyewa Store" title="Wolloyewa Store">
             <img src="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_website_header.svg" alt="">
+            <svg class="nav-logo-scan-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+                <defs>
+                    <clipPath id="navLogoScanClip">
+                        <circle cx="50" cy="50" r="43"></circle>
+                    </clipPath>
+                </defs>
+                <circle class="nav-logo-scan-ring" cx="50" cy="50" r="43"></circle>
+                <path class="nav-logo-scan-emblem"
+                      d="M23 56c13-23 27-32 43-25 9 4 14 13 13 24-1 16-14 27-30 27-12 0-22-7-26-18 10 5 20 4 28-2 7-5 10-12 10-21-10 2-17 9-21 20-4 10-11 17-22 20"></path>
+                <g class="nav-logo-scan-window" clip-path="url(#navLogoScanClip)">
+                    <path class="nav-logo-scan-beam" d="M50 12v76"></path>
+                </g>
+            </svg>
         </a>
         <div class="nav-search-wrap">
             <div class="nav-search" data-tooltip="{{ profile_text.get('Search products...', 'Search products...') }}">

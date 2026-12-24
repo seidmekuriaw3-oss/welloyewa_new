@@ -213,6 +213,11 @@ async def test_amharic_homepage_renders_compact_category_browse_controls():
     assert 'class="home-hero-emblem-fallback"' in html
     assert 'welloyewa_logo_website_header.svg"\n                     alt="" onerror' not in html
     assert 'class="hero-art-mark"' not in html
+    assert 'class="nav-logo-scan-mark" viewBox="0 0 100 100"' in html
+    assert 'class="nav-logo-scan-ring"' in html
+    assert 'class="nav-logo-scan-emblem"' in html
+    assert 'class="nav-logo-scan-beam"' in html
+    assert 'nav.css?v=brand-scan-layers-1' in html
     assert 'class="home-video-ads"' in html
     assert 'id="homeVideoAdsTrack"' in html
     assert 'data-story-ratio="4:5"' in html
@@ -224,6 +229,8 @@ async def test_amharic_homepage_renders_compact_category_browse_controls():
     assert 'controls muted loop playsinline' in html
     assert 'poster="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_website_header.svg"' in html
     assert "window.setBrandScanActive?.(true)" in html
+    assert "window.setBrandScanActive?.(false)" in html
+    assert "window.setBrandScanActive?.(Boolean(currentSearch))" in html
     assert "category-browser-disclose" in html
     assert "category-card-disclose" in html
     assert "category-card-select" in html
@@ -241,6 +248,29 @@ async def test_amharic_homepage_renders_compact_category_browse_controls():
     assert "ሁሉም ምድቦች" in html
     assert "\u203a" in html
     assert "\ufffd" not in html
+
+
+def test_header_logo_scan_animation_is_centered_and_reduced_motion_safe():
+    from pathlib import Path
+
+    nav_css = (
+        Path(__file__).resolve().parents[2]
+        / "bot"
+        / "web_app"
+        / "static"
+        / "css"
+        / "nav.css"
+    ).read_text(encoding="utf-8")
+
+    for layer in ("ring", "emblem", "beam"):
+        assert f".nav-logo-scan-{layer}" in nav_css
+    assert "transform-box: fill-box;" in nav_css
+    assert "transform-origin: center;" in nav_css
+    assert "@media (prefers-reduced-motion: reduce)" in nav_css
+    assert ".nav-logo.is-scan-active .nav-logo-scan-emblem" in nav_css
+    assert "transform: scale(1.04)" in nav_css
+    assert "transform: rotate(360deg)" in nav_css
+    assert "transform: translateX(24px)" in nav_css
 
 
 @pytest.mark.asyncio
