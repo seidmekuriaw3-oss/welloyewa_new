@@ -1303,20 +1303,85 @@ async def test_web_products_filter_category_includes_active_descendants():
             is_featured=False,
             category_id=3,
             category_type="",
+            vendor=SimpleNamespace(
+                region="Amhara",
+                city="Bahir Dar",
+                subcity="Kebele 01",
+            ),
         )
     ]
     db = Mock()
     db.execute = AsyncMock(side_effect=[categories_result, count_result, product_result])
 
-    response = await get_products(page=1, page_size=20, category_id=1, db=db)
+    response = await get_products(
+        page=1,
+        page_size=20,
+        category_id=1,
+        region="Amhara",
+        city="Bahir Dar",
+        district="Kebele 01",
+        db=db,
+    )
     payload = json.loads(response.body)
     count_query = db.execute.await_args_list[1].args[0]
-    bound_values = count_query.compile().params.values()
+    compiled_count_query = count_query.compile()
+    bound_values = compiled_count_query.params.values()
 
     assert payload["total"] == 1
     assert payload["items"][0]["category_id"] == 3
+    assert payload["items"][0]["city"] == "Bahir Dar"
+    assert payload["items"][0]["district"] == "Kebele 01"
     assert [1, 2, 3] in bound_values
     assert "active" in bound_values
+    assert all(value in bound_values for value in ("amhara", "bahir dar", "kebele 01"))
+    assert "vendors" in str(compiled_count_query)
+
+
+@pytest.mark.asyncio
+async def test_web_products_without_location_filters_keep_product_only_count_query():
+    from bot.web_app.router import get_products
+
+    count_result = Mock()
+    count_result.scalar.return_value = 0
+    product_result = Mock()
+    product_result.scalars.return_value.all.return_value = []
+    db = Mock()
+    db.execute = AsyncMock(side_effect=[count_result, product_result])
+
+    response = await get_products(page=1, page_size=20, db=db)
+
+    assert json.loads(response.body)["total"] == 0
+    assert "vendors" not in str(db.execute.await_args_list[0].args[0])
+
+
+@pytest.mark.asyncio
+async def test_web_location_choices_return_active_listing_counts():
+    from bot.web_app.router import get_locations
+
+    query_result = Mock()
+    query_result.all.return_value = [
+        ("Amhara", "Bahir Dar", "Kebele 01", 4),
+        ("Oromia", "Adama", None, 2),
+    ]
+    db = Mock()
+    db.execute = AsyncMock(return_value=query_result)
+
+    locations = await get_locations(db)
+
+    assert locations == [
+        {
+            "region": "Amhara",
+            "city": "Bahir Dar",
+            "district": "Kebele 01",
+            "listing_count": 4,
+        },
+        {
+            "region": "Oromia",
+            "city": "Adama",
+            "district": "",
+            "listing_count": 2,
+        },
+    ]
 
 
 def test_bearer_user_parser_handles_valid_invalid_and_missing_tokens():

@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_favicon.svg">
     <link rel="apple-touch-icon" href="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_app_icon.svg">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="/app/static/css/style.css?v=storefront-refresh-2">
+    <link rel="stylesheet" href="/app/static/css/style.css?v=marketplace-discovery-1">
     <link rel="stylesheet" href="/app/static/css/nav.css?v=dashboard-redesign">
     {% block head %}{% endblock %}
 <style>
@@ -102,6 +102,9 @@
         <a href="/app/orders?lang={{ page_language|default('am') }}" class="drawer-item {% if page == 'orders' %}active{% endif %}">
             <span class="di-icon" aria-hidden="true">📋</span><span>{{ profile_text.get('Orders', 'Orders') }}</span>
         </a>
+        <a href="/app/vendor/products?lang={{ page_language|default('am') }}" class="drawer-item">
+            <span class="di-icon" aria-hidden="true">＋</span><span>{{ profile_text.get('Sell / Post', 'Sell / Post') }}</span>
+        </a>
         <a href="/app/admin" id="drawerAdminLink" class="drawer-item {% if page == 'admin' %}active{% endif %}" style="display:none">
             <span class="di-icon" aria-hidden="true">🔧</span><span>{{ profile_text.get('Administration', 'Administration') }}</span>
         </a>
@@ -154,15 +157,24 @@
                 </svg>
                 {{ profile_text.get('Home', 'Home') }}
             </a>
-            <a href="/app/categories?lang={{ page_language|default('am') }}" class="nav-primary-link {% if page == 'categories' %}active{% endif %}"
-               title="{{ profile_text.get('Categories', 'Categories') }}" data-tooltip="{{ profile_text.get('Categories', 'Categories') }}"
-               {% if page == 'categories' %}aria-current="page"{% endif %}>
-                <svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect>
-                    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect>
-                </svg>
-                {{ profile_text.get('Categories', 'Categories') }}
-            </a>
+            <div class="nav-category-menu" id="navCategoryMenu">
+                <a href="/app/categories?lang={{ page_language|default('am') }}" class="nav-primary-link {% if page == 'categories' %}active{% endif %}"
+                   title="{{ profile_text.get('Categories', 'Categories') }}" data-tooltip="{{ profile_text.get('Categories', 'Categories') }}"
+                   {% if page == 'categories' %}aria-current="page"{% endif %}>
+                    <svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect>
+                        <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect>
+                    </svg>
+                    {{ profile_text.get('Categories', 'Categories') }}
+                </a>
+                <button type="button" class="nav-category-toggle" id="navCategoryToggle"
+                        aria-label="{{ profile_text.get('Browse subcategories', 'Browse subcategories') }}"
+                        aria-expanded="false" aria-controls="categoryMegaMenu">⌄</button>
+                <div class="category-mega-menu" id="categoryMegaMenu" hidden>
+                    <div class="category-mega-primary" id="categoryMegaPrimary"></div>
+                    <div class="category-mega-secondary" id="categoryMegaSecondary" aria-live="polite"></div>
+                </div>
+            </div>
             <a href="/app/profile?lang={{ page_language|default('am') }}" class="nav-primary-link {% if page == 'profile' %}active{% endif %}"
                title="{{ profile_text.get('Profile', 'Profile') }}" data-tooltip="{{ profile_text.get('Profile', 'Profile') }}"
                {% if page == 'profile' %}aria-current="page"{% endif %}>
@@ -172,6 +184,9 @@
                 {{ profile_text.get('Profile', 'Profile') }}
             </a>
         </div>
+        <a class="nav-sell-link" href="/app/vendor/products?lang={{ page_language|default('am') }}">
+            <span aria-hidden="true">＋</span> {{ profile_text.get('Sell / Post', 'Sell / Post') }}
+        </a>
         <label class="language-select-wrap" data-tooltip="{{ profile_text.get('Language', 'Language') }}">
             <span class="sr-only">{{ profile_text.get('Language', 'Language') }}</span>
             <svg class="language-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -365,6 +380,101 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     observer.observe(document.getElementById('app'), { childList: true, subtree: true });
 });
+
+async function initCategoryMegaMenu() {
+    const wrapper = document.getElementById('navCategoryMenu');
+    const toggle = document.getElementById('navCategoryToggle');
+    const menu = document.getElementById('categoryMegaMenu');
+    const primary = document.getElementById('categoryMegaPrimary');
+    const secondary = document.getElementById('categoryMegaSecondary');
+    if (!wrapper || !toggle || !menu || !primary || !secondary) return;
+
+    const closeMenu = () => {
+        wrapper.classList.remove('is-open');
+        toggle.setAttribute('aria-expanded', 'false');
+    };
+    const openMenu = () => {
+        wrapper.classList.add('is-open');
+        toggle.setAttribute('aria-expanded', 'true');
+    };
+    const categoryHref = category => {
+        const params = new URLSearchParams({
+            category: String(category.id),
+            lang: '{{ page_language|default("am") }}'
+        });
+        return `/app/?${params.toString()}#productsSection`;
+    };
+    try {
+        const response = await fetch('/app/api/categories', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const categories = await response.json();
+        if (!Array.isArray(categories) || !categories.length) return;
+
+        const nameFor = category => '{{ page_language|default("am") }}' === 'am'
+            ? (category.name_am || category.name || '')
+            : (category.name || category.name_am || '');
+        const showChildren = category => {
+            secondary.replaceChildren();
+            primary.querySelectorAll('.category-mega-parent').forEach(button => {
+                button.classList.toggle('is-active', button.dataset.categoryId === String(category.id));
+            });
+            const heading = document.createElement('a');
+            heading.className = 'category-mega-heading';
+            heading.href = categoryHref(category);
+            heading.textContent = nameFor(category);
+            secondary.append(heading);
+            const children = Array.isArray(category.children) ? category.children : [];
+            if (!children.length) {
+                const empty = document.createElement('p');
+                empty.className = 'category-mega-empty';
+                empty.textContent = '{{ profile_text.get("No subcategories", "No subcategories") }}';
+                secondary.append(empty);
+                return;
+            }
+            children.forEach(child => {
+                const link = document.createElement('a');
+                link.className = 'category-mega-child';
+                link.href = categoryHref(child);
+                link.textContent = nameFor(child);
+                secondary.append(link);
+            });
+        };
+        categories.forEach((category, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'category-mega-parent';
+            button.dataset.categoryId = String(category.id);
+            button.textContent = nameFor(category);
+            button.addEventListener('mouseenter', () => showChildren(category));
+            button.addEventListener('focus', () => showChildren(category));
+            button.addEventListener('click', () => showChildren(category));
+            primary.append(button);
+            if (index === 0) showChildren(category);
+        });
+        menu.hidden = false;
+        toggle.addEventListener('click', () => {
+            if (wrapper.classList.contains('is-open')) closeMenu();
+            else openMenu();
+        });
+        wrapper.addEventListener('mouseenter', openMenu);
+        wrapper.addEventListener('mouseleave', closeMenu);
+        wrapper.addEventListener('focusout', event => {
+            if (!wrapper.contains(event.relatedTarget)) closeMenu();
+        });
+        wrapper.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                closeMenu();
+                toggle.focus();
+            }
+        });
+        menu.addEventListener('click', event => {
+            if (event.target.closest('a')) closeMenu();
+        });
+    } catch (error) {
+        console.warn('Could not load category navigation.', error);
+    }
+}
+initCategoryMegaMenu();
 
 async function showAdminNavigation() {
     const adminLink = document.getElementById('drawerAdminLink');

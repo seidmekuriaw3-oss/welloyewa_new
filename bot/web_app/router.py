@@ -1763,17 +1763,55 @@ async def get_categories(db=Depends(get_db_session)):
     return roots
 
 
+@web_app_router.get("/api/locations")
+async def get_locations(db=Depends(get_db_session)):
+    """Get listing-backed vendor locations for the storefront location picker."""
+    from sqlalchemy import func, select
+
+    from core.constants import ProductStatus
+
+    result = await db.execute(
+        select(
+            Vendor.region,
+            Vendor.city,
+            Vendor.subcity,
+            func.count(Product.id).label("listing_count"),
+        )
+        .select_from(Product)
+        .join(Vendor, Vendor.id == Product.vendor_id)
+        .where(
+            Product.is_deleted.is_(False),
+            Product.status == ProductStatus.ACTIVE,
+        )
+        .group_by(Vendor.region, Vendor.city, Vendor.subcity)
+        .order_by(Vendor.region, Vendor.city, Vendor.subcity)
+    )
+    return [
+        {
+            "region": region or "",
+            "city": city or "",
+            "district": district or "",
+            "listing_count": int(listing_count or 0),
+        }
+        for region, city, district, listing_count in result.all()
+    ]
+
+
 @web_app_router.get("/api/products")
 async def get_products(
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     q: Annotated[str, Query(max_length=120)] = "",
     category_id: Annotated[int | None, Query(ge=1)] = None,
+    region: Annotated[str | None, Query(max_length=100)] = None,
+    city: Annotated[str | None, Query(max_length=100)] = None,
+    district: Annotated[str | None, Query(max_length=100)] = None,
     db=Depends(get_db_session),
 ):
-    """Get products for web app with optional search and category filter."""
+    """Get products with optional search, category, and vendor-location filters."""
     from fastapi.responses import JSONResponse
-    from sqlalchemy import false, func, or_, select
+    from sqlalchemy import and_, false, func, or_, select
+    from sqlalchemy.orm import selectinload
 
     from apps.products.models import Category, Product
     from core.constants import ProductStatus
@@ -1818,12 +1856,25 @@ async def get_products(
 
             conditions.append(Product.category_id.in_(sorted(category_ids)))
 
+    location_filters = []
+    for field, value in (
+        (Vendor.region, region),
+        (Vendor.city, city),
+        (Vendor.subcity, district),
+    ):
+        normalized_value = value.strip() if value else ""
+        if normalized_value:
+            location_filters.append(func.lower(field) == normalized_value.lower())
+    if location_filters:
+        conditions.append(Product.vendor.has(and_(*location_filters)))
+
     count_stmt = select(func.count()).select_from(Product).where(*conditions)
     total_result = await db.execute(count_stmt)
     total = total_result.scalar() or 0
 
     stmt = (
         select(Product)
+        .options(selectinload(Product.vendor))
         .where(*conditions)
         .order_by(Product.is_featured.desc(), Product.id)
         .limit(page_size)
@@ -1847,6 +1898,9 @@ async def get_products(
             "is_featured": p.is_featured,
             "category_id": p.category_id,
             "category_type": p.category_type or "",
+            "region": getattr(getattr(p, "vendor", None), "region", None) or "",
+            "city": getattr(getattr(p, "vendor", None), "city", None) or "",
+            "district": getattr(getattr(p, "vendor", None), "subcity", None) or "",
         }
         for p in products
     ]

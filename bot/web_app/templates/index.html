@@ -41,7 +41,57 @@
                 <p class="section-kicker">02 · {{ profile_text.get('Shop', 'Shop') }}</p>
                 <h2 class="section-title" id="productsSectionTitle">{{ profile_text.get('ሁሉም ምርቶች', 'All products') }}</h2>
             </div>
+            <div class="discovery-controls">
+                <button type="button" class="location-open-button" id="openLocationPicker">
+                    <span aria-hidden="true">📍</span>
+                    <span id="activeLocationLabel">{{ profile_text.get('All Ethiopia', 'All Ethiopia') }}</span>
+                </button>
+                <div class="product-view-toggle" role="group" aria-label="{{ profile_text.get('Product layout', 'Product layout') }}">
+                    <button type="button" data-product-layout="grid" aria-pressed="true"
+                            aria-label="{{ profile_text.get('Grid view', 'Grid view') }}" title="{{ profile_text.get('Grid view', 'Grid view') }}">▦</button>
+                    <button type="button" data-product-layout="list" aria-pressed="false"
+                            aria-label="{{ profile_text.get('List view', 'List view') }}" title="{{ profile_text.get('List view', 'List view') }}">☷</button>
+                </div>
+            </div>
         </div>
+        <dialog class="location-picker" id="locationPicker" aria-labelledby="locationPickerTitle">
+            <div class="location-picker-panel">
+                <div class="location-picker-heading">
+                    <div>
+                        <p class="section-kicker">{{ profile_text.get('Discover nearby', 'Discover nearby') }}</p>
+                        <h2 id="locationPickerTitle">{{ profile_text.get('Choose a location', 'Choose a location') }}</h2>
+                    </div>
+                    <button type="button" class="location-picker-close" id="closeLocationPicker"
+                            aria-label="{{ profile_text.get('Close', 'Close') }}">×</button>
+                </div>
+                <label class="location-search">
+                    <span aria-hidden="true">⌕</span>
+                    <input type="search" id="locationSearch" autocomplete="off"
+                           placeholder="{{ profile_text.get('Search region, city or district', 'Search region, city or district') }}">
+                </label>
+                <div class="location-search-results" id="locationSearchResults" role="listbox"
+                     aria-label="{{ profile_text.get('Matching locations', 'Matching locations') }}" hidden></div>
+                <div class="location-selects">
+                    <label>{{ profile_text.get('Region', 'Region') }}
+                        <select id="locationRegion"><option value="">{{ profile_text.get('All regions', 'All regions') }}</option></select>
+                    </label>
+                    <label>{{ profile_text.get('City', 'City') }}
+                        <select id="locationCity"><option value="">{{ profile_text.get('All cities', 'All cities') }}</option></select>
+                    </label>
+                    <label>{{ profile_text.get('District', 'District') }}
+                        <select id="locationDistrict"><option value="">{{ profile_text.get('All districts', 'All districts') }}</option></select>
+                    </label>
+                </div>
+                <div class="location-picker-actions">
+                    <button type="button" class="location-reset-button" id="resetLocationPicker">
+                        {{ profile_text.get('Clear location', 'Clear location') }}
+                    </button>
+                    <button type="button" class="location-apply-button" id="applyLocationPicker">
+                        {{ profile_text.get('Show listings', 'Show listings') }}
+                    </button>
+                </div>
+            </div>
+        </dialog>
         <div class="products-grid" id="productsGrid">
             <div class="home-grid-message" role="status">{{ profile_text.get('ምርቶች በመጫን ላይ…', 'Loading products…') }}</div>
         </div>
@@ -76,6 +126,10 @@ let activeCatId = rawCategoryId && Number.isSafeInteger(numericCategoryId) && nu
     ? numericCategoryId
     : null;
 let currentSearch = initialQuery;
+let locationRegion = urlParams.get('region') || '';
+let locationCity = urlParams.get('city') || '';
+let locationDistrict = urlParams.get('district') || '';
+let locationEntries = [];
 let displayedPage = 0;
 let totalProducts = 0;
 let hasMoreProducts = false;
@@ -102,6 +156,12 @@ function syncBrowseUrl() {
     else params.set('category', String(activeCatId));
     if (currentSearch) params.set('q', currentSearch);
     else params.delete('q');
+    if (locationRegion) params.set('region', locationRegion);
+    else params.delete('region');
+    if (locationCity) params.set('city', locationCity);
+    else params.delete('city');
+    if (locationDistrict) params.set('district', locationDistrict);
+    else params.delete('district');
     const query = params.toString();
     window.history.replaceState(
         {},
@@ -116,6 +176,16 @@ function updateProductsTitle() {
     if (currentSearch) title.textContent = `${pageText('Search results')}: "${currentSearch}"`;
     else if (activeCatId !== null) title.textContent = pageText('Category products');
     else title.textContent = pageText('All products');
+}
+
+function locationLabel() {
+    return [locationDistrict, locationCity, locationRegion].filter(Boolean).join(', ')
+        || pageText('All Ethiopia');
+}
+
+function updateLocationLabel() {
+    const label = document.getElementById('activeLocationLabel');
+    if (label) label.textContent = locationLabel();
 }
 
 function renderProds() {
@@ -163,6 +233,13 @@ function renderProds() {
             : '';
         const saved = productWishlist.has(id);
         const wishlistLabel = saved ? pageText('Remove from wishlist') : pageText('Add to wishlist');
+        const location = [product.city, product.region].filter(Boolean).join(', ');
+        const productLocation = location
+            ? `<span class="product-location" title="${he(location)}">📍 ${he(location)}</span>`
+            : '';
+        const featuredBadge = product.is_featured
+            ? `<span class="product-featured-badge">${pageText('Featured')}</span>`
+            : '';
 
         return `
         <div class="product-card" data-product-card="${id}">
@@ -171,12 +248,14 @@ function renderProds() {
                     data-product-price="${price}" data-product-image="${he(imageUrl)}"
                     aria-label="${he(wishlistLabel)}" aria-pressed="${saved}">♡</button>
             ${discount}
+            ${featuredBadge}
             <a class="product-image" href="/app/product/${id}?lang=${PAGE_LANGUAGE}" aria-label="${he(product.name)}">
                 ${thumb}
             </a>
             <div class="product-info">
                 ${nameAm}
                 <a class="product-name" href="/app/product/${id}?lang=${PAGE_LANGUAGE}">${he(product.name)}</a>
+                ${productLocation}
                 ${ratingLabel}
                 <div class="product-footer">
                     <span class="product-price">ETB ${price.toLocaleString()}
@@ -233,6 +312,9 @@ async function loadHomeProds(append = false) {
     const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
     if (activeCatId !== null) params.set('category_id', String(activeCatId));
     if (currentSearch) params.set('q', currentSearch);
+    if (locationRegion) params.set('region', locationRegion);
+    if (locationCity) params.set('city', locationCity);
+    if (locationDistrict) params.set('district', locationDistrict);
 
     try {
         const response = await fetch(`/app/api/products?${params.toString()}`, { cache: 'no-store' });
@@ -349,6 +431,164 @@ async function loadHomeCats() {
     }
 }
 
+const fallbackLocations = [
+    'Addis Ababa', 'Afar', 'Amhara', 'Benishangul-Gumuz', 'Central Ethiopia',
+    'Gambela', 'Harari', 'Oromia', 'Sidama', 'Somali', 'South Ethiopia',
+    "South West Ethiopia Peoples' Region", 'Tigray',
+].map(region => ({
+    region,
+    city: region === 'Addis Ababa' ? 'Addis Ababa' : '',
+    district: '',
+    listing_count: 0,
+}));
+const addisSubcities = [
+    'Addis Ketema', 'Akaki Kaliti', 'Arada', 'Bole', 'Gullele', 'Kirkos',
+    'Kolfe Keranio', 'Lemi Kura', 'Lideta', 'Nifas Silk-Lafto', 'Yeka',
+].map(district => ({
+    region: 'Addis Ababa',
+    city: 'Addis Ababa',
+    district,
+    listing_count: 0,
+}));
+fallbackLocations.push(...addisSubcities);
+
+function filteredLocations(query) {
+    const normalized = query.trim().toLocaleLowerCase();
+    if (!normalized) return [];
+    return locationEntries.filter(entry =>
+        [entry.region, entry.city, entry.district]
+            .some(value => String(value || '').toLocaleLowerCase().includes(normalized))
+    ).slice(0, 30);
+}
+
+function updateLocationOptions() {
+    const regionSelect = document.getElementById('locationRegion');
+    const citySelect = document.getElementById('locationCity');
+    const districtSelect = document.getElementById('locationDistrict');
+    const uniqueSorted = values => [...new Set(values.filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b));
+    const regions = uniqueSorted(locationEntries.map(item => item.region));
+    const cities = uniqueSorted(locationEntries
+        .filter(item => !locationRegion || item.region === locationRegion)
+        .map(item => item.city));
+    const districts = uniqueSorted(locationEntries
+        .filter(item => (!locationRegion || item.region === locationRegion)
+            && (!locationCity || item.city === locationCity))
+        .map(item => item.district));
+    const fillSelect = (select, values, selected, allLabel) => {
+        select.replaceChildren(new Option(pageText(allLabel), ''));
+        values.forEach(value => select.add(new Option(value, value)));
+        select.value = values.includes(selected) ? selected : '';
+    };
+    fillSelect(regionSelect, regions, locationRegion, 'All regions');
+    fillSelect(citySelect, cities, locationCity, 'All cities');
+    fillSelect(districtSelect, districts, locationDistrict, 'All districts');
+}
+
+function renderLocationSearchResults() {
+    const container = document.getElementById('locationSearchResults');
+    const query = document.getElementById('locationSearch').value;
+    const matches = filteredLocations(query);
+    container.hidden = !query.trim();
+    container.replaceChildren();
+    if (!query.trim()) return;
+    if (!matches.length) {
+        const empty = document.createElement('p');
+        empty.className = 'location-no-results';
+        empty.textContent = pageText('No matching locations');
+        container.append(empty);
+        return;
+    }
+    matches.forEach(entry => {
+        const button = document.createElement('button');
+        const place = [entry.district, entry.city, entry.region].filter(Boolean).join(', ');
+        button.type = 'button';
+        button.className = 'location-result';
+        button.setAttribute('role', 'option');
+        button.textContent = `${place} · ${Number(entry.listing_count || 0).toLocaleString()} ${pageText('listings')}`;
+        button.addEventListener('click', () => {
+            locationRegion = entry.region || '';
+            locationCity = entry.city || '';
+            locationDistrict = entry.district || '';
+            updateLocationOptions();
+            document.getElementById('locationSearch').value = '';
+            container.hidden = true;
+        });
+        container.append(button);
+    });
+}
+
+async function loadLocations() {
+    try {
+        const response = await fetch('/app/api/locations', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const locations = await response.json();
+        if (!Array.isArray(locations)) throw new Error('Invalid location response');
+        const knownLocations = new Set(locations.map(item =>
+            [item.region, item.city, item.district].join('\u0000')
+        ));
+        locationEntries = locations.concat(fallbackLocations.filter(item =>
+            !knownLocations.has([item.region, item.city, item.district].join('\u0000'))
+        ));
+    } catch (error) {
+        console.warn('Could not load storefront locations; using zero-count location choices.', error);
+        locationEntries = fallbackLocations;
+    }
+    updateLocationOptions();
+    updateLocationLabel();
+}
+
+function applyLocationSelection() {
+    locationRegion = document.getElementById('locationRegion').value;
+    locationCity = document.getElementById('locationCity').value;
+    locationDistrict = document.getElementById('locationDistrict').value;
+    updateLocationLabel();
+    syncBrowseUrl();
+    document.getElementById('locationPicker').close();
+    loadHomeProds();
+}
+
+document.getElementById('openLocationPicker').addEventListener('click', () => {
+    updateLocationOptions();
+    document.getElementById('locationPicker').showModal();
+});
+document.getElementById('closeLocationPicker').addEventListener('click', () => {
+    document.getElementById('locationPicker').close();
+});
+document.getElementById('resetLocationPicker').addEventListener('click', () => {
+    locationRegion = '';
+    locationCity = '';
+    locationDistrict = '';
+    updateLocationOptions();
+    document.getElementById('locationSearch').value = '';
+    document.getElementById('locationSearchResults').hidden = true;
+});
+document.getElementById('applyLocationPicker').addEventListener('click', applyLocationSelection);
+document.getElementById('locationSearch').addEventListener('input', renderLocationSearchResults);
+document.getElementById('locationRegion').addEventListener('change', event => {
+    locationRegion = event.currentTarget.value;
+    locationCity = '';
+    locationDistrict = '';
+    updateLocationOptions();
+});
+document.getElementById('locationCity').addEventListener('change', event => {
+    locationCity = event.currentTarget.value;
+    locationDistrict = '';
+    updateLocationOptions();
+});
+document.getElementById('locationDistrict').addEventListener('change', event => {
+    locationDistrict = event.currentTarget.value;
+});
+document.querySelectorAll('[data-product-layout]').forEach(button => {
+    button.addEventListener('click', () => {
+        const layout = button.dataset.productLayout;
+        productsGrid.classList.toggle('is-list', layout === 'list');
+        document.querySelectorAll('[data-product-layout]').forEach(toggle => {
+            toggle.setAttribute('aria-pressed', String(toggle === button));
+        });
+    });
+});
+
 const productsGrid = document.getElementById('productsGrid');
 productsGrid.addEventListener('click', async event => {
     const wishlistButton = event.target.closest('[data-wishlist-toggle]');
@@ -405,6 +645,7 @@ productsGrid.addEventListener('click', async event => {
         if (searchInput) searchInput.value = currentSearch;
     }
     await loadHomeCats();
+    await loadLocations();
     updateProductsTitle();
     await loadHomeProds();
     refreshAllBadges();
