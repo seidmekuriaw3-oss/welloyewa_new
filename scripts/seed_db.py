@@ -12,6 +12,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from apps.orders.models import Order, OrderItem
+from apps.products.default_categories import MARKETPLACE_CATEGORY_ADDITIONS
 from apps.products.models import Category, Product
 from apps.users.models import User, Vendor
 from core.constants import (
@@ -47,6 +48,7 @@ async def seed_database() -> None:
             {"name": "Home", "name_am": "ቤት", "slug": "home"},
             {"name": "Sports", "name_am": "ስፖርት", "slug": "sports"},
         ]
+        categories_data.extend(MARKETPLACE_CATEGORY_ADDITIONS)
 
         category_map = {}
         for c_data in categories_data:
@@ -57,6 +59,8 @@ async def seed_database() -> None:
                     name=c_data["name"],
                     name_am=c_data["name_am"],
                     slug=c_data["slug"],
+                    parent_id=category_map.get(c_data.get("parent_slug")),
+                    display_order=c_data.get("display_order", 0),
                     is_active=True,
                 )
                 db.add(cat)

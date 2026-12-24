@@ -14,16 +14,14 @@
             </div>
         </div>
         <div class="home-hero-art">
-            <span class="hero-orbit hero-orbit-one" aria-hidden="true"></span>
-            <span class="hero-orbit hero-orbit-two" aria-hidden="true"></span>
-            <div class="home-hero-brand" role="img"
-                 aria-label="{{ profile_text.get('Wolloyewa Store', 'Wolloyewa Store') }}">
-                <img src="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_website_header.svg"
+            <div class="home-hero-emblem" aria-hidden="true">
+                <img src="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_favicon.svg"
                      alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
-                <span class="home-hero-brand-fallback" hidden aria-hidden="true">ወ</span>
+                <svg class="home-hero-emblem-fallback" viewBox="0 0 100 100" hidden aria-hidden="true">
+                    <circle cx="50" cy="50" r="43"></circle>
+                    <path d="M23 56c13-23 27-32 43-25 9 4 14 13 13 24-1 16-14 27-30 27-12 0-22-7-26-18 10 5 20 4 28-2 7-5 10-12 10-21-10 2-17 9-21 20-4 10-11 17-22 20"></path>
+                </svg>
             </div>
-            <span class="hero-art-dot hero-art-dot-one" aria-hidden="true"></span>
-            <span class="hero-art-dot hero-art-dot-two" aria-hidden="true"></span>
         </div>
     </section>
 
@@ -42,7 +40,7 @@
         </div>
         <div class="home-video-ads-track" id="homeVideoAdsTrack"
              aria-label="{{ profile_text.get('Video ads', 'የቪዲዮ ማስታወቂያዎች' if page_language|default('am') == 'am' else 'Video ads') }}"
-             hidden></div>
+             data-story-ratio="4:5" hidden></div>
         <p class="home-video-ads-empty" id="homeVideoAdsEmpty" role="status">
             {{ profile_text.get('No video ads are available right now.', 'በአሁኑ ጊዜ ምንም የቪዲዮ ማስታወቂያ የለም።' if page_language|default('am') == 'am' else 'No video ads are available right now.') }}
         </p>
@@ -750,11 +748,13 @@ function initHomeVideoAds() {
 
     if (!ads.length) {
         empty.textContent = HOME_VIDEO_AD_COPY.empty;
+        track.closest('.home-video-ads')?.classList.add('is-empty');
         return;
     }
 
     empty.hidden = true;
     track.hidden = false;
+    track.closest('.home-video-ads')?.classList.remove('is-empty');
     controls.hidden = ads.length < 2;
     ads.forEach(ad => {
         const card = document.createElement('button');
@@ -778,6 +778,11 @@ function initHomeVideoAds() {
         video.src = ad.source;
         video.setAttribute('aria-hidden', 'true');
 
+        const progress = document.createElement('span');
+        progress.className = 'home-video-ad-progress';
+        progress.setAttribute('aria-hidden', 'true');
+        progress.append(document.createElement('span'));
+
         const unavailable = document.createElement('span');
         unavailable.className = 'home-video-ad-unavailable';
         unavailable.textContent = HOME_VIDEO_AD_COPY.unavailable;
@@ -795,7 +800,8 @@ function initHomeVideoAds() {
         const title = document.createElement('span');
         title.className = 'home-video-ad-title';
         title.textContent = ad.title;
-        card.append(media, title);
+        media.append(progress, title);
+        card.append(media);
         card.addEventListener('click', () => openPreview(ad));
         track.append(card);
     });

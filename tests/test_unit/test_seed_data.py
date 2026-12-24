@@ -1,6 +1,179 @@
 from pathlib import Path
 
-from scripts.seed_data import PRODUCT_PHOTOS, PRODUCTS, product_img
+from apps.products.default_categories import MARKETPLACE_CATEGORY_ADDITIONS
+from scripts.seed_data import CATEGORIES, PRODUCT_PHOTOS, PRODUCTS, product_img
+
+
+def test_marketplace_category_defaults_are_additive_and_three_levels_deep():
+    original_slugs = {
+        "electronics",
+        "clothing",
+        "food",
+        "beauty",
+        "home",
+        "sports",
+        "smartphones",
+        "habesha-kemis",
+        "injera-teff",
+        "coffee",
+    }
+    added_by_slug = {category["slug"]: category for category in MARKETPLACE_CATEGORY_ADDITIONS}
+    known_slugs = original_slugs | set(added_by_slug)
+
+    assert [category["slug"] for category in CATEGORIES[:10]] == [
+        "electronics",
+        "clothing",
+        "food",
+        "beauty",
+        "home",
+        "sports",
+        "smartphones",
+        "habesha-kemis",
+        "injera-teff",
+        "coffee",
+    ]
+    assert len(added_by_slug) == len(MARKETPLACE_CATEGORY_ADDITIONS)
+    assert not (original_slugs & set(added_by_slug))
+    assert all(
+        category.get("parent_slug") is None or category["parent_slug"] in known_slugs
+        for category in MARKETPLACE_CATEGORY_ADDITIONS
+    )
+    assert added_by_slug["vehicles-auto-services"]["parent_slug"] == "vehicles"
+    assert added_by_slug[
+        "vehicles-auto-services-servicing-mechanical-repairs"
+    ]["parent_slug"] == "vehicles-auto-services"
+    assert added_by_slug["fashion-womens-fashion-womens-clothing"]["parent_slug"] == (
+        "fashion-womens-fashion"
+    )
+    assert len(MARKETPLACE_CATEGORY_ADDITIONS) == 185
+
+    expected_children = {
+        "beauty-personal-care": {
+            "Hair Beauty",
+            "Face Care",
+            "Oral Care",
+            "Body Care",
+            "Fragrance",
+            "Makeup",
+            "Sexual Wellness",
+            "Tools & Accessories",
+            "Vitamins & Supplements",
+            "Massagers",
+            "Health & Beauty Services",
+        },
+        "services": {
+            "Business Support & Language Services",
+            "Design & Digital Marketing",
+            "Agriculture & Farm Services",
+            "Building & Trades Services",
+            "Auto Services",
+            "Computer & IT Services",
+            "Device & Equipment Repair",
+            "Cleaning Services",
+            "Printing Services",
+            "Manufacturing Services",
+            "Logistics Services",
+            "Legal Services",
+            "Accounting, Tax & Financial Services",
+        },
+        "repair-construction": {
+            "Electrical Equipment",
+            "Building Materials & Supplies",
+            "Plumbing & Water Systems",
+            "Electrical Hand Tools",
+            "Hand Tools",
+            "Measuring & Testing Tools",
+            "Hardware & Fasteners",
+            "Doors & Security",
+            "Windows & Glass",
+            "Other Repair & Construction Items",
+            "Building & Trades Services",
+            "Device & Equipment Repair",
+        },
+        "repair-construction-electrical-equipment": {
+            "Generators",
+            "Solar & Renewable",
+            "Inverters & Backup Batteries",
+            "Stabilizers & Voltage Protection",
+            "Switches, Sockets & Distribution",
+            "Welding Machinery & Construction",
+            "Industrial Electrical & Automation",
+            "Cables & Wires",
+            "Electronic Components & Sensors",
+        },
+        "repair-construction-building-trades-services": {
+            "Painting & Wall Finishes",
+            "Flooring & Tiling",
+            "Ceiling, Drywall & Partition Installation",
+            "Borehole, Water Tank & Pool Services",
+            "Security & Access Control Installation",
+            "Welding, Metalwork & Steel Structures",
+            "Plumbing & Sanitation Services",
+            "Electrical Services",
+            "Solar, Inverter & Backup Power Installation",
+            "Masonry, Concrete & Plastering",
+            "Architecture, Engineering & Surveying",
+            "Roofing & Waterproofing",
+        },
+        "repair-construction-device-equipment-repair": {
+            "TV, Audio, Camera & Game Console Repair",
+            "Kitchen & Laundry Appliance Repair",
+            "Mobile Phone & Tablet Repair",
+            "Furniture, Upholstery & Furnishings Repair",
+            "Computer & Office Equipment Repair",
+            "Generators, Power Tools & Equipment Repair",
+            "Personal Goods & Accessories Repair",
+            "Bicycle, E-Bike & Small Mobility Repair",
+            "Machinery & Commercial Equipment Repair",
+            "Keys, Locks & Safes",
+            "Specialist Equipment & Devices Repair",
+            "Agricultural, Workshop & Field Equipment Repair",
+        },
+        "commercial-equipment-tools": {
+            "Medical Equipment & Supplies",
+            "Safety Equipment & Protective Gear",
+            "Manufacturing Equipment",
+            "Manufacturing Materials & Supplies",
+            "Retail & Store Equipment",
+            "Restaurant & Catering Equipment",
+            "Stationery & Office Equipment",
+            "Salon & Beauty Equipment",
+            "Printing & Graphics Equipment",
+            "Stage & Event Equipment",
+            "Manufacturing Services",
+        },
+        "seeking-work-cvs": {
+            "Accounting & Finance CVs",
+            "Advertising & Marketing CVs",
+            "Arts & Entertainment CVs",
+            "Childcare & Babysitting CVs",
+            "Clerical & Administrative CVs",
+            "Computing & IT CVs",
+            "Construction & Skilled Trade CVs",
+            "Consulting & Strategy CVs",
+            "Customer Service CVs",
+            "Driver CVs",
+            "Engineering & Architecture CVs",
+            "Farming & Veterinary CVs",
+            "Gardening & Landscaping CVs",
+            "Health & Beauty CVs",
+            "Healthcare & Nursing CVs",
+        },
+        "business-industry": {
+            "Business for Sale & Investment",
+            "Import/Export & Logistics",
+            "Wholesale & Bulk",
+            "Business Services",
+            "Commercial Property For Rent",
+            "Commercial Property For Sale",
+        },
+    }
+    for parent_slug, expected_names in expected_children.items():
+        assert {
+            category["name"]
+            for category in MARKETPLACE_CATEGORY_ADDITIONS
+            if category.get("parent_slug") == parent_slug
+        } == expected_names
 
 
 def test_seed_photos_cover_twenty_distinct_demo_products():

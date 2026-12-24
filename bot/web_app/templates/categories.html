@@ -12,6 +12,10 @@
         <span aria-hidden="true">🔍</span>
         <input id="categorySearch" type="search" placeholder="{{ profile_text.get('Search categories…', 'Search categories…') }}" autocomplete="off">
     </label>
+    <button type="button" class="category-browse-trigger"
+            onclick="window.openCategoryBrowser(document.getElementById('categorySearch').value)">
+        {{ profile_text.get('More / All categories', 'More / All categories') }} <span aria-hidden="true">›</span>
+    </button>
 </div>
 
 <div class="cat-grid-full" id="catGridFull" aria-live="polite">
@@ -48,64 +52,72 @@ function allProductsCard() {
         </a>`;
 }
 
-function categoryCountLabel(value) {
-    const count = Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
-    return `${count.toLocaleString()} ${pageText(count === 1 ? 'product' : 'products')}`;
-}
-
-function renderCategoryNode(category, depth = 0) {
+function renderCategoryNode(category) {
     const id = Number(category.id);
     const imageUrl = safeUrl(category.icon_url || category.image_url);
     const visual = imageUrl
         ? `<img class="ci" src="${he(imageUrl)}" alt="" loading="lazy">`
-        : `<span class="ci" aria-hidden="true">${catIcon(category.name)}</span>`;
-    const children = Array.isArray(category.children) ? category.children : [];
+        : `<span class="ci" aria-hidden="true">${catIcon(category.name || category.slug)}</span>`;
     const categoryName = PAGE_LANGUAGE === 'am'
-        ? (category.name_am || category.name || category.slug)
-        : (category.name || category.name_am || category.slug);
-    const card = `
-        <a href="/app/?category=${encodeURIComponent(id)}&amp;lang=${PAGE_LANGUAGE}"
-           class="cat-card-full${depth ? ' cat-card-child' : ''}"
-           aria-label="${he(categoryName)} — ${categoryCountLabel(category.product_count)}">
-            ${visual}
-            <span class="cl">${he(categoryName)}</span>
-            <span class="cc">${he(category.name || category.slug)} · ${categoryCountLabel(category.product_count)}</span>
-        </a>`;
-    const childCards = children.length
-        ? `<div class="category-tree-children">${children.map(child => renderCategoryNode(child, depth + 1)).join('')}</div>`
+        ? (category.name_am || category.name || category.slug || 'Category')
+        : (category.name || category.name_am || category.slug || 'Category');
+    const count = Number(category.product_count);
+    const safeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+    const detail = PAGE_LANGUAGE === 'am' && category.name_am
+        ? `<span class="cc">${he(category.name || category.slug || '')}</span>`
         : '';
-
-    return `<section class="category-tree-group">${card}${childCards}</section>`;
+    const children = Array.isArray(category.children) ? category.children : [];
+    return `
+        <div class="category-card-full-wrap">
+            <a href="/app/?category=${encodeURIComponent(id)}&amp;lang=${PAGE_LANGUAGE}"
+               class="cat-card-full category-root-card"
+               aria-label="${he(categoryName)}">
+                ${visual}
+                <span class="cl">${he(categoryName)}</span>
+                ${detail}
+                <span class="category-card-count${safeCount === 0 ? ' is-zero' : ''}">${safeCount.toLocaleString()}</span>
+            </a>
+            ${children.length ? `
+                <button type="button" class="category-card-full-disclose" data-category-id="${id}"
+                        aria-controls="categoryBrowserItems"
+                        aria-expanded="false"
+                        aria-label="${he(pageText('Show subcategories for'))} ${he(categoryName)}"
+                        onclick="window.openCategoryBrowser('', ${id})">›</button>
+            ` : ''}
+        </div>`;
 }
 
-function filterCategoryTree(nodes, query) {
-    const term = query.toLocaleLowerCase();
-    return nodes.reduce((visible, category) => {
-        const children = filterCategoryTree(
-            Array.isArray(category.children) ? category.children : [],
-            query
-        );
-        const matches = [
-            category.name,
-            category.name_am,
-            category.slug,
-            category.description,
-            category.description_am,
-        ].some(value => String(value || '').toLocaleLowerCase().includes(term));
-        if (!term || matches || children.length) {
-            visible.push({
-                ...category,
-                children: !term || matches ? (category.children || []) : children,
-            });
-        }
-        return visible;
-    }, []);
+function flattenCategoryTree(nodes) {
+    return nodes.flatMap(category => [
+        category,
+        ...flattenCategoryTree(Array.isArray(category.children) ? category.children : []),
+    ]);
 }
 
 function renderCategories() {
     const grid = document.getElementById('catGridFull');
     const query = document.getElementById('categorySearch').value.trim();
-    const visible = filterCategoryTree(categoryTree, query);
+    const allCategories = flattenCategoryTree(categoryTree);
+    const term = query.toLocaleLowerCase();
+    const preferredSlugs = [
+        'vehicles', 'property', 'electronics', 'phones-tablets',
+        'home-furniture-appliances', 'fashion', 'beauty-personal-care',
+        'services', 'clothing', 'food', 'repair-construction',
+        'commercial-equipment-tools', 'animals-pets',
+    ];
+    const rootsBySlug = new Map(categoryTree.map(category => [String(category.slug || ''), category]));
+    const curatedRoots = preferredSlugs
+        .map(slug => rootsBySlug.get(slug))
+        .filter((category, index, selected) => category && selected.indexOf(category) === index);
+    categoryTree.forEach(category => {
+        if (curatedRoots.length < 10 && !curatedRoots.includes(category)) curatedRoots.push(category);
+    });
+    const visible = term
+        ? allCategories.filter(category => [
+            category.name, category.name_am, category.slug,
+            category.description, category.description_am,
+        ].some(value => String(value || '').toLocaleLowerCase().includes(term))).slice(0, 24)
+        : curatedRoots.slice(0, window.matchMedia('(max-width: 999px)').matches ? 6 : 9);
     let message = '';
 
     if (!categoryTree.length) {

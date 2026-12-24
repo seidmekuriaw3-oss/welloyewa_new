@@ -3,7 +3,7 @@ Wolloyewa Store — Database Seed Script
 =======================================
 Populates the database with:
   - 1 system vendor user + vendor account
-  - 10 categories (6 root + 4 sub)
+  - Existing categories plus additive marketplace categories
   - Ethiopian sample products across categories
   - 1 product image per product
 
@@ -30,6 +30,7 @@ import apps.support.models
 
 # Import ALL models so SQLAlchemy can resolve cross-model relationships
 import apps.users.models  # noqa: F401 — User, Vendor, UserAddress
+from apps.products.default_categories import MARKETPLACE_CATEGORY_ADDITIONS
 from apps.products.models import Category, Product, ProductImage
 from apps.users.models import User, Vendor
 from core.config import settings
@@ -154,6 +155,8 @@ CATEGORIES = [
         "parent_slug": "food",
     },
 ]
+# Existing records are never updated; these defaults only fill missing slugs.
+CATEGORIES.extend(MARKETPLACE_CATEGORY_ADDITIONS)
 
 
 # Pexels stock photos are illustrative demo imagery, not photos of the exact
