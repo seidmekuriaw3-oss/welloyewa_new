@@ -469,7 +469,6 @@ __all__ = [
     "AddressUpdate",
     "ChangePasswordRequest",
     "PasswordResetStartRequest",
-    "ResetPasswordRequest",
     "PreferencesBase",
     "PreferencesResponse",
     "PreferencesUpdate",

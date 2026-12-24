@@ -25,7 +25,7 @@ class ProductRepository(BaseRepository[Product]):
         """Get a product by ID, excluding soft-deleted products."""
         result = await self.db.execute(
             select(Product)
-            .options(selectinload(Product.vendor))
+            .options(selectinload(Product.vendor), selectinload(Product.category_rel))
             .where(Product.id == id, Product.is_deleted.is_(False))
         )
         return result.scalar_one_or_none()
@@ -415,6 +415,7 @@ class CategoryRepository(BaseRepository[Category]):
                             "id": cat.id,
                             "name": cat.name,
                             "name_am": cat.name_am,
+                            "name_om": cat.name_om,
                             "slug": cat.slug,
                             "image_url": cat.image_url,
                             "product_count": cat.product_count,

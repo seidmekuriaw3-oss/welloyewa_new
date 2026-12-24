@@ -220,7 +220,7 @@ async def show_payment_settings(update: Update, context: ContextTypes.DEFAULT_TY
         f"• Chapa: {'✅ የተዋቀረ' if settings.CHAPA_SECRET_KEY else '⚪ አልተዋቀረም'}\n"
         f"• Telebirr: {'✅ የተዋቀረ' if settings.TELEBIRR_APP_ID and settings.TELEBIRR_APP_KEY else '⚪ አልተዋቀረም'}\n"
         f"• CBE Birr: {'✅ የተዋቀረ' if settings.CBE_BIRR_MERCHANT_ID and settings.CBE_BIRR_SECRET_KEY else '⚪ አልተዋቀረም'}\n\n"
-        "ℹ️ ይህ ገጽ የቅንብር ሁኔታን ብቻ ያሳያል፤ ለመቀየር የሰርቨር ቅንብሮችን ያስተካክሉ።",
+        "ⓘ ይህ ገጽ የቅንብር ሁኔታን ብቻ ያሳያል፤ ለመቀየር የሰርቨር ቅንብሮችን ያስተካክሉ።",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔙 ወደ ቅንብሮች", callback_data="admin_settings")]]
@@ -234,7 +234,7 @@ async def show_notification_settings(update: Update, context: ContextTypes.DEFAU
         "📧 *ማሳወቂያ ቅንብሮች*\n\n"
         f"• Push notifications: {'✅ ንቁ' if settings.ENABLE_PUSH_NOTIFICATIONS else '⚪ ጠፍቷል'}\n"
         f"• SMTP: {'✅ የተዋቀረ' if settings.SMTP_USER and settings.SMTP_PASSWORD else '⚪ አልተዋቀረም'}\n\n"
-        "ℹ️ የማሳወቂያ ቅንብሮችን በሰርቨር ቅንብር ውስጥ ያስተካክሉ።",
+        "ⓘ የማሳወቂያ ቅንብሮችን በሰርቨር ቅንብር ውስጥ ያስተካክሉ።",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔙 ወደ ቅንብሮች", callback_data="admin_settings")]]

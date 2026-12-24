@@ -172,6 +172,7 @@ class Settings(BaseSettings):
     # Web App (Telegram Mini App)
     # ============================
     REPLIT_DOMAINS: str | None = Field(default=None)
+    HOME_VIDEO_ADS_JSON: str = Field(default="[]")
 
     @property
     def web_app_url(self) -> str:

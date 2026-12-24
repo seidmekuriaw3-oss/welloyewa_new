@@ -6,7 +6,6 @@
 from enum import StrEnum
 from typing import TypeVar
 
-
 EnumValue = TypeVar("EnumValue", bound=StrEnum)
 
 

@@ -3,6 +3,7 @@
 # ============================
 """Telegram bot user profile and order history handlers — full i18n support."""
 
+from sqlalchemy.exc import SQLAlchemyError
 from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -13,7 +14,6 @@ from telegram import (
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import ContextTypes
 from telegram.helpers import escape_markdown
-from sqlalchemy.exc import SQLAlchemyError
 
 from apps.orders.services import OrderService
 from apps.users.schemas import UserUpdate

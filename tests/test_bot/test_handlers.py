@@ -3,9 +3,9 @@
 # ============================
 """Tests for Telegram bot handlers."""
 
-from unittest.mock import AsyncMock, Mock, patch
 from datetime import datetime
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from telegram import User

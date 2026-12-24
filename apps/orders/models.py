@@ -20,7 +20,8 @@ from sqlalchemy import (
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from apps.common.models import BaseModel, CaseInsensitiveEnum as SQLEnum, TimestampMixin
+from apps.common.models import BaseModel, TimestampMixin
+from apps.common.models import CaseInsensitiveEnum as SQLEnum
 from core.constants import (
     OrderStatus,
     PaymentMethod,

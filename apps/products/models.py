@@ -50,6 +50,7 @@ class Category(BaseModel, TimestampMixin):
 
     name: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     name_am: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    name_om: Mapped[str | None] = mapped_column(String(100), nullable=True)
     slug: Mapped[str] = mapped_column(String(120), nullable=False, unique=True, index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     description_am: Mapped[str | None] = mapped_column(Text, nullable=True)

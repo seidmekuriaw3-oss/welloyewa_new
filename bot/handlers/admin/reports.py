@@ -8,8 +8,8 @@ import io
 from datetime import datetime, timedelta
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.helpers import escape_markdown
 from telegram.ext import ContextTypes
+from telegram.helpers import escape_markdown
 
 from apps.analytics.services import SalesAnalyticsService, UserAnalyticsService
 from apps.orders.services import OrderService

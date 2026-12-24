@@ -5,7 +5,14 @@ import argparse
 import asyncio
 
 from sqlalchemy import select, update
+from sqlalchemy.orm import configure_mappers
 
+import apps.inventory.models
+import apps.marketing.models
+import apps.orders.models
+import apps.products.models
+import apps.support.models
+import apps.users.models  # noqa: F401
 from apps.products.models import Product
 from apps.products.text_encoding import repair_cp437_mojibake
 from infrastructure.database.session import AsyncSessionLocal, close_db, init_db
@@ -15,6 +22,7 @@ TEXT_FIELDS = ("name", "name_am", "description", "description_am")
 
 async def repair_products(*, apply: bool = False) -> int:
     """Report candidates, committing updates only when explicitly requested."""
+    configure_mappers()
     await init_db()
     changed_count = 0
     try:
@@ -56,10 +64,16 @@ async def repair_products(*, apply: bool = False) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    execution_mode = parser.add_mutually_exclusive_group()
+    execution_mode.add_argument(
         "--apply",
         action="store_true",
         help="commit the exact CP437-to-UTF-8 repairs shown by the default dry run",
+    )
+    execution_mode.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="list candidate repairs without changing database rows (the default)",
     )
     args = parser.parse_args()
     if not args.apply:

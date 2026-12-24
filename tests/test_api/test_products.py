@@ -166,6 +166,151 @@ class TestCategoryEndpoints:
         data = response.json()
         assert isinstance(data, list)
 
+    async def test_category_list_response_includes_afaan_oromo_without_changing_identity(
+        self, monkeypatch
+    ):
+        from datetime import datetime
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock
+
+        from infrastructure.api.v1.endpoints import products as products_endpoint
+
+        category = SimpleNamespace(
+            id=37,
+            name="Appliances",
+            name_am="AM_TRANSLATION",
+            name_om="OM_TRANSLATION",
+            slug="appliances",
+            created_at=datetime.now(),
+            updated_at=datetime.now(),
+        )
+        service = SimpleNamespace(get_all_categories=AsyncMock(return_value=[category]))
+        monkeypatch.setattr(products_endpoint, "CategoryService", lambda _db: service)
+
+        response = await products_endpoint.get_categories(db=Mock())
+
+        assert len(response) == 1
+        assert response[0].model_dump()["id"] == 37
+        assert response[0].model_dump()["name"] == "Appliances"
+        assert response[0].model_dump()["name_am"] == "AM_TRANSLATION"
+        assert response[0].model_dump()["name_om"] == "OM_TRANSLATION"
+        assert response[0].model_dump()["slug"] == "appliances"
+
+    async def test_category_tree_route_keeps_localized_names_and_parent_ids(self, monkeypatch):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock
+
+        from infrastructure.api.v1.endpoints import products as products_endpoint
+
+        tree = [
+            {
+                "id": 37,
+                "name": "Appliances",
+                "name_am": None,
+                "name_om": "OM_TRANSLATION",
+                "slug": "appliances",
+                "children": [],
+            }
+        ]
+        service = SimpleNamespace(get_category_tree=AsyncMock(return_value=tree))
+        monkeypatch.setattr(products_endpoint, "CategoryService", lambda _db: service)
+
+        response = await products_endpoint.get_category_tree(db=Mock())
+
+        assert response[0]["id"] == 37
+        assert response[0]["name"] == "Appliances"
+        assert response[0]["name_am"] is None
+        assert response[0]["name_om"] == "OM_TRANSLATION"
+
+    async def test_category_tree_builders_include_name_om(self, monkeypatch):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock
+
+        from apps.products.category_manager import CategoryManager
+        from apps.products.repository import CategoryRepository
+
+        parent = SimpleNamespace(
+            id=37,
+            name="Appliances",
+            name_am=None,
+            name_om="OM_TRANSLATION",
+            slug="appliances",
+            parent_id=None,
+            image_url=None,
+            description=None,
+            icon_url=None,
+            product_count=2,
+            is_active=True,
+            is_featured=False,
+            display_order=1,
+        )
+        child = SimpleNamespace(
+            id=38,
+            name="Cookware",
+            name_am=None,
+            name_om=None,
+            slug="cookware",
+            parent_id=37,
+            image_url=None,
+            description=None,
+            icon_url=None,
+            product_count=1,
+            is_active=True,
+            is_featured=False,
+            display_order=2,
+        )
+        repository = CategoryRepository(Mock())
+        monkeypatch.setattr(
+            repository, "get_all", AsyncMock(return_value=[parent, child])
+        )
+
+        repository_tree = await repository.get_tree()
+        query_result = Mock()
+        query_result.scalars.return_value.all.return_value = [parent, child]
+        manager = CategoryManager(Mock())
+        manager.db.execute = AsyncMock(return_value=query_result)
+        manager_tree = await manager.get_category_tree()
+
+        assert repository_tree[0]["name_om"] == "OM_TRANSLATION"
+        assert repository_tree[0]["children"][0]["name_om"] is None
+        assert manager_tree[0]["name_om"] == "OM_TRANSLATION"
+        assert manager_tree[0]["children"][0]["id"] == 38
+
+    async def test_category_update_omitted_or_blank_translations_are_preserved(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock
+
+        from apps.products.schemas import CategoryUpdate
+        from apps.products.services import CategoryService
+
+        category = SimpleNamespace(
+            id=37,
+            name="Appliances",
+            slug="appliances",
+            parent_id=None,
+            name_am="AM_EXISTING",
+            name_om="OM_EXISTING",
+        )
+        service = CategoryService(Mock())
+        service.get_category = AsyncMock(return_value=category)
+        service.category_repo.get_by_slug = AsyncMock(return_value=None)
+        service.category_repo.update = AsyncMock(return_value=category)
+
+        await service.update_category(
+            37,
+            CategoryUpdate(name="Home Appliances", name_am="  ", name_om=""),
+        )
+        await service.update_category(37, CategoryUpdate(name="Another Name"))
+
+        update_data = service.category_repo.update.await_args_list[0].args[1]
+        assert update_data["name"] == "Home Appliances"
+        assert update_data["slug"] == "home-appliances"
+        assert "name_am" not in update_data
+        assert "name_om" not in update_data
+        omitted_data = service.category_repo.update.await_args_list[1].args[1]
+        assert "name_am" not in omitted_data
+        assert "name_om" not in omitted_data
+
 
 class TestVendorProductEndpoints:
     """Tests for vendor product management endpoints."""

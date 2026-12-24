@@ -19,7 +19,7 @@ from bot.keyboards.reply import main_reply_button_actions, main_reply_keyboard
 from bot.localization import SUPPORTED_LANGUAGES, get_language, translate
 from core.config import settings
 from core.logger import logger
-from infrastructure.database.session import get_db_session, transaction_session
+from infrastructure.database.session import transaction_session
 
 # ---------------------------------------------------------------------------
 # Shared UI builders
@@ -709,8 +709,8 @@ __all__ = [
     "_build_main_menu",
     "_build_phone_keyboard",
     "help_command",
-    "menu_callback",
     "main_reply_handler",
+    "menu_callback",
     "noop_callback",
     "onboard_language_callback",
     "shop_command",

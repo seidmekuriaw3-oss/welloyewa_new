@@ -28,3 +28,9 @@ def test_product_model_normalizes_mojibake_on_text_assignment():
     assert product.name_am == clean
     assert product.description == clean
     assert product.description_am == clean
+
+
+def test_repair_utility_registers_all_models_before_mapper_configuration():
+    from scripts import repair_product_cp437_mojibake
+
+    repair_product_cp437_mojibake.configure_mappers()

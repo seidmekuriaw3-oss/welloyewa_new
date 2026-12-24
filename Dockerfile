@@ -140,8 +140,13 @@ WORKDIR /app
 COPY --chown=appuser:appgroup . .
 
 # Create necessary directories with proper permissions
-RUN mkdir -p logs media static backups && \
-    chown -R appuser:appgroup logs media static backups
+RUN mkdir -p logs media static backups \
+        bot/web_app/static/uploads \
+        bot/web_app/private_uploads/profile_images && \
+    chown -R appuser:appgroup logs media static backups \
+        bot/web_app/static/uploads bot/web_app/private_uploads && \
+    chmod 0755 bot/web_app/static/uploads && \
+    chmod 0700 bot/web_app/private_uploads/profile_images
 
 # Switch to non-root user
 USER appuser

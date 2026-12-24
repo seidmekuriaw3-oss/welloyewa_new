@@ -634,6 +634,55 @@ PRODUCTS = [
 # ---------------------------------------------------------------------------
 
 
+async def _seed_categories(session: AsyncSession) -> dict[str, Category]:
+    """Add only categories whose slugs are not already present."""
+    print("   📂 Seeding categories…")
+    cat_by_slug: dict[str, Category] = {}
+
+    root_cats = [category for category in CATEGORIES if "parent_slug" not in category]
+    child_cats = [category for category in CATEGORIES if "parent_slug" in category]
+
+    for category_data in root_cats + child_cats:
+        existing = (
+            (
+                await session.execute(
+                    select(Category).where(Category.slug == category_data["slug"])
+                )
+            )
+            .scalars()
+            .first()
+        )
+
+        if existing:
+            cat_by_slug[category_data["slug"]] = existing
+            print(f"      ♻️  {category_data['name']}")
+            continue
+
+        parent_id = None
+        if "parent_slug" in category_data:
+            parent = cat_by_slug.get(category_data["parent_slug"])
+            parent_id = parent.id if parent else None
+
+        category = Category(
+            name=category_data["name"],
+            name_am=category_data["name_am"],
+            slug=category_data["slug"],
+            description=category_data.get("description"),
+            description_am=category_data.get("description_am"),
+            parent_id=parent_id,
+            display_order=category_data.get("display_order", 0),
+            is_active=True,
+            is_featured=category_data.get("is_featured", False),
+            product_count=0,
+        )
+        session.add(category)
+        await session.flush()
+        cat_by_slug[category_data["slug"]] = category
+        print(f"      ✅ {category_data['name']} (id={category.id})")
+
+    return cat_by_slug
+
+
 async def seed(session: AsyncSession) -> None:
     print("🌱 Starting Wolloyewa seed...")
 
@@ -700,46 +749,7 @@ async def seed(session: AsyncSession) -> None:
         print(f"      ♻️  Vendor exists (id={vendor.id})")
 
     # ── 4. Categories ────────────────────────────────────────────────────────
-    print("   📂 Seeding categories…")
-    cat_by_slug: dict[str, Category] = {}
-
-    # Build root cats first, then children
-    root_cats = [c for c in CATEGORIES if "parent_slug" not in c]
-    child_cats = [c for c in CATEGORIES if "parent_slug" in c]
-
-    for c_data in root_cats + child_cats:
-        existing = (
-            (await session.execute(select(Category).where(Category.slug == c_data["slug"])))
-            .scalars()
-            .first()
-        )
-
-        if existing:
-            cat_by_slug[c_data["slug"]] = existing
-            print(f"      ♻️  {c_data['name']}")
-            continue
-
-        parent_id = None
-        if "parent_slug" in c_data:
-            parent = cat_by_slug.get(c_data["parent_slug"])
-            parent_id = parent.id if parent else None
-
-        cat = Category(
-            name=c_data["name"],
-            name_am=c_data["name_am"],
-            slug=c_data["slug"],
-            description=c_data.get("description"),
-            description_am=c_data.get("description_am"),
-            parent_id=parent_id,
-            display_order=c_data.get("display_order", 0),
-            is_active=True,
-            is_featured=c_data.get("is_featured", False),
-            product_count=0,
-        )
-        session.add(cat)
-        await session.flush()
-        cat_by_slug[c_data["slug"]] = cat
-        print(f"      ✅ {c_data['name']} (id={cat.id})")
+    cat_by_slug = await _seed_categories(session)
 
     # ── 5. Products ──────────────────────────────────────────────────────────
     print("   📦 Seeding products…")

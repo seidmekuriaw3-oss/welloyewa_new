@@ -120,11 +120,22 @@
             <form id="adminCategoryForm" class="admin-category-form">
                 <label><span>የምድብ ስም</span><input name="name" maxlength="100" required placeholder="ምሳሌ: Electronics"></label>
                 <label><span>የአማርኛ ስም</span><input name="name_am" maxlength="100" placeholder="ምሳሌ: ኤሌክትሮኒክስ"></label>
+                <label><span>Maqaa Afaan Oromoo</span><input name="name_om" maxlength="100"></label>
                 <label><span>Slug</span><input name="slug" maxlength="120" placeholder="electronics"></label>
                 <button class="admin-button admin-button-primary" type="submit">＋ ምድብ ጨምር</button>
             </form>
             <p id="adminCategoryMessage" class="admin-inline-message" role="status" hidden></p>
             <div id="adminCategories" class="admin-category-list"><p class="admin-loading">ምድቦችን እየጫንን ነው…</p></div>
+            <dialog id="adminCategoryEditDialog">
+                <form id="adminCategoryEditForm" class="admin-category-form" method="dialog">
+                    <input name="category_id" type="hidden">
+                    <label><span>የምድብ ስም</span><input name="name" maxlength="100" required></label>
+                    <label><span>የአማርኛ ስም</span><input name="name_am" maxlength="100"></label>
+                    <label><span>Maqaa Afaan Oromoo</span><input name="name_om" maxlength="100"></label>
+                    <button class="admin-button admin-button-primary" type="submit">አስቀምጥ</button>
+                    <button class="admin-button" id="adminCategoryEditCancel" type="button">ዝጋ</button>
+                </form>
+            </dialog>
         </section>
 
         <section class="admin-panel admin-categories-panel" id="adminPendingProductsPanel">
@@ -393,19 +404,25 @@ async function loadAdminUsers(search = adminUserSearch) {
 function renderCategories(items) {
     const list = document.getElementById('adminCategories');
     const categorySelect = document.getElementById('adminProductCategory');
+    const language = window.WEB_APP_LANGUAGE || 'am';
+    const categoryName = category => window.localizedCategoryName(category, language);
     categorySelect.innerHTML = '<option value="">ምድብ የለም</option>' +
-        items.map(category => `<option value="${Number(category.id)}">${he(category.name_am || category.name)}</option>`).join('');
+        items.map(category => `<option value="${Number(category.id)}">${he(categoryName(category))}</option>`).join('');
     if (!items.length) {
         list.innerHTML = '<div class="admin-list-empty">ምንም የምርት ምድብ የለም።</div>';
         return;
     }
     list.innerHTML = items.map(category => {
-        const name = category.name_am || category.name || `ምድብ #${category.id}`;
+        const name = categoryName(category);
         const slug = category.slug || '';
         return `<article class="admin-category-row">
             <span class="admin-category-icon">⌘</span>
             <span class="admin-list-main"><strong>${he(name)}</strong><small>${he(slug)}</small></span>
-            <button type="button" class="admin-button" data-edit-category="${Number(category.id)}" data-current-name="${he(category.name || '')}" aria-label="${he(name)} ምድብ አስተካክል">አስተካክል</button>
+            <button type="button" class="admin-button" data-edit-category="${Number(category.id)}"
+                    data-current-name="${he(category.name || '')}"
+                    data-current-name-am="${he(category.name_am || '')}"
+                    data-current-name-om="${he(category.name_om || '')}"
+                    aria-label="${he(name)} ምድብ አስተካክል">አስተካክል</button>
             <button type="button" class="admin-button admin-button-danger" data-delete-category="${Number(category.id)}" aria-label="${he(name)} ምድብ ሰርዝ">ሰርዝ</button>
         </article>`;
     }).join('');
@@ -686,6 +703,7 @@ document.getElementById('adminCategoryForm').addEventListener('submit', async ev
             body: JSON.stringify({
                 name: String(data.name).trim(),
                 name_am: String(data.name_am || '').trim() || null,
+                name_om: String(data.name_om || '').trim() || null,
                 slug: String(data.slug || '').trim() || null
             })
         });
@@ -704,22 +722,14 @@ document.getElementById('adminCategoryForm').addEventListener('submit', async ev
 document.getElementById('adminCategories').addEventListener('click', async event => {
     const editButton = event.target.closest('[data-edit-category]');
     if (editButton) {
-        const currentName = editButton.dataset.currentName;
-        const name = window.prompt('አዲሱን የምድብ ስም ያስገቡ።', currentName);
-        if (name === null || !name.trim()) return;
-        editButton.disabled = true;
-        try {
-            await adminRequest(`/api/v1/products/categories/${Number(editButton.dataset.editCategory)}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: name.trim() })
-            });
-            showToast('የምድብ መረጃ ተዘምኗል።');
-            loadAdminDashboard();
-        } catch (error) {
-            showToast(error.message || 'ምድቡን ማዘመን አልተቻለም።');
-            editButton.disabled = false;
-        }
+        const dialog = document.getElementById('adminCategoryEditDialog');
+        const form = document.getElementById('adminCategoryEditForm');
+        form.elements.category_id.value = editButton.dataset.editCategory;
+        form.elements.name.value = editButton.dataset.currentName;
+        form.elements.name_am.value = editButton.dataset.currentNameAm;
+        form.elements.name_om.value = editButton.dataset.currentNameOm;
+        dialog.showModal();
+        form.elements.name.focus();
         return;
     }
     const button = event.target.closest('[data-delete-category]');
@@ -732,6 +742,32 @@ document.getElementById('adminCategories').addEventListener('click', async event
     } catch (error) {
         showToast(error.message || 'ምድቡን መሰረዝ አልተቻለም።');
         button.disabled = false;
+    }
+});
+
+document.getElementById('adminCategoryEditCancel').addEventListener('click', () => {
+    document.getElementById('adminCategoryEditDialog').close();
+});
+document.getElementById('adminCategoryEditForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form));
+    const payload = { name: String(data.name || '').trim() };
+    for (const field of ['name_am', 'name_om']) {
+        const value = String(data[field] || '').trim();
+        if (value) payload[field] = value;
+    }
+    try {
+        await adminRequest(`/api/v1/products/categories/${Number(data.category_id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        document.getElementById('adminCategoryEditDialog').close();
+        showToast('የምድብ መረጃ ተዘምኗል።');
+        await loadAdminDashboard();
+    } catch (error) {
+        showToast(error.message || 'ምድቡን ማዘመን አልተቻለም።');
     }
 });
 

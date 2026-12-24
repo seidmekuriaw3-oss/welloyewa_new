@@ -151,6 +151,7 @@ class CategoryBase(BaseSchema):
 
     name: str = Field(..., max_length=100, description="Category name")
     name_am: str | None = Field(None, max_length=100, description="Category name in Amharic")
+    name_om: str | None = Field(None, max_length=100, description="Category name in Afaan Oromo")
     slug: str | None = Field(None, max_length=120, description="URL-friendly slug")
     description: str | None = Field(None, description="Category description")
     description_am: str | None = Field(None, description="Category description in Amharic")
@@ -175,6 +176,7 @@ class CategoryUpdate(BaseSchema):
 
     name: str | None = Field(None, max_length=100)
     name_am: str | None = Field(None, max_length=100)
+    name_om: str | None = Field(None, max_length=100)
     slug: str | None = Field(None, max_length=120)
     description: str | None = None
     description_am: str | None = None

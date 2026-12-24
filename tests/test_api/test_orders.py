@@ -34,7 +34,7 @@ class TestOrderEndpoints:
         """Client input must not grant an unauthorized order discount."""
         await client.post("/api/v1/users/register", json=sample_user_data)
         order_data = {**sample_order_data, "discount": 100000, "shipping_fee": 0}
-        headers = {"Authorization": f"******"}
+        headers = {"Authorization": "******"}
 
         response = await client.post("/api/v1/orders/", json=order_data, headers=headers)
 
@@ -165,7 +165,7 @@ class TestOrderTrackingEndpoints:
     ):
         """Order number alone must not reveal order tracking details."""
         await client.post("/api/v1/users/register", json=sample_user_data)
-        headers = {"Authorization": f"******"}
+        headers = {"Authorization": "******"}
         create_response = await client.post(
             "/api/v1/orders/", json=sample_order_data, headers=headers
         )

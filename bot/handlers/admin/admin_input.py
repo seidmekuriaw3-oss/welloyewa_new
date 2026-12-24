@@ -486,6 +486,7 @@ async def handle_admin_photo_input(update: Update, context: ContextTypes.DEFAULT
         filename = f"prod_{product_id}_{int(time.time())}_{uuid.uuid4().hex[:6]}.jpg"
         save_path = os.path.join(_UPLOADS_DIR, filename)
         await tg_file.download_to_drive(save_path)
+        os.chmod(save_path, 0o644)
         url = f"/app/static/uploads/{filename}"
 
         async with transaction_session() as db:

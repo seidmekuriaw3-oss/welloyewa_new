@@ -1,8 +1,8 @@
 """Helpers for sending locally stored product images through Telegram."""
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
 
 from telegram import InputFile
 

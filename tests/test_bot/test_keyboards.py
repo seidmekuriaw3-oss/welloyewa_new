@@ -144,7 +144,7 @@ class TestReplyKeyboards:
             ["🛒 Cart", "⭐ Wishlist"],
             ["🔍 Search", "📦 My Orders"],
             ["👤 Profile", "🏪 Vendor Panel / Apply"],
-            ["ℹ️ Help & Support"],
+            ["ⓘ Help & Support"],
         ]
         web_app_button = keyboard.keyboard[0][1]
         assert web_app_button.web_app.url == "https://store.example/app/"
@@ -164,7 +164,7 @@ class TestReplyKeyboards:
         assert actions["📦 My Orders"] == "orders"
         assert actions["👤 Profile"] == "profile"
         assert actions["🏪 Vendor Panel / Apply"] == "vendor_panel"
-        assert actions["ℹ️ Help & Support"] == "help"
+        assert actions["ⓘ Help & Support"] == "help"
         assert actions["🛍️ ሱቅ ማሰስ"] == "browse_store"
 
     def test_contact_keyboard(self):

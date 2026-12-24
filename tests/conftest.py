@@ -9,8 +9,8 @@ import re
 from collections.abc import AsyncGenerator, Generator
 
 import pytest
-from sqlalchemy.engine import make_url
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from core.config import settings

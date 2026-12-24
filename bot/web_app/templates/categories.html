@@ -58,9 +58,7 @@ function renderCategoryNode(category) {
     const visual = imageUrl
         ? `<img class="ci" src="${he(imageUrl)}" alt="" loading="lazy">`
         : `<span class="ci" aria-hidden="true">${catIcon(category.name || category.slug)}</span>`;
-    const categoryName = PAGE_LANGUAGE === 'am'
-        ? (category.name_am || category.name || category.slug || pageText('Category'))
-        : (category.name || category.name_am || category.slug || pageText('Category'));
+    const categoryName = window.localizedCategoryName(category, PAGE_LANGUAGE);
     const count = Number(category.product_count);
     const safeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
     const detail = PAGE_LANGUAGE === 'am' && category.name_am
@@ -114,7 +112,7 @@ function renderCategories() {
     });
     const visible = term
         ? allCategories.filter(category => [
-            category.name, category.name_am, category.slug,
+            category.name, category.name_am, category.name_om, category.slug,
             category.description, category.description_am,
         ].some(value => String(value || '').toLocaleLowerCase().includes(term))).slice(0, 24)
         : curatedRoots.slice(0, window.matchMedia('(max-width: 999px)').matches ? 6 : 9);

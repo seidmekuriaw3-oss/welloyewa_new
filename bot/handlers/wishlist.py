@@ -7,7 +7,7 @@ from telegram.ext import ContextTypes
 
 from apps.products.services import ProductService
 from bot.handlers.callback_utils import answer_callback_query, edit_callback_message
-from bot.localization import get_language, translate, tr
+from bot.localization import get_language, tr, translate
 from core.logger import logger
 from core.utils.currency import format_etb
 from infrastructure.database.session import get_db_session

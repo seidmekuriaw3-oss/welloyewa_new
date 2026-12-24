@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock
 import pytest
 from telegram.error import BadRequest
 
+from bot import product_media
 from bot.handlers import catalog
 from bot.handlers.admin import admin_input, dashboard, orders_admin, users_admin
-from bot import product_media
 
 
 @pytest.mark.asyncio
@@ -215,6 +215,60 @@ def test_local_product_image_is_opened_for_telegram(monkeypatch, tmp_path):
         assert isinstance(photo, InputFile)
         assert photo.input_file_content == image_bytes
         assert photo.filename == "product.jpg"
+
+
+@pytest.mark.asyncio
+async def test_admin_product_photo_is_saved_non_executable(monkeypatch, tmp_path):
+    import os
+    import stat
+    from pathlib import Path
+
+    monkeypatch.setattr(admin_input, "_UPLOADS_DIR", str(tmp_path))
+    monkeypatch.setattr(admin_input, "_is_admin", lambda _update: True)
+    monkeypatch.setattr(admin_input.time, "time", lambda: 1234)
+
+    async def save_photo(path):
+        Path(path).write_bytes(b"image bytes")
+
+    telegram_file = SimpleNamespace(download_to_drive=AsyncMock(side_effect=save_photo))
+    photo = SimpleNamespace(file_id="telegram-photo", file_size=100)
+    message = SimpleNamespace(
+        photo=[photo],
+        reply_photo=AsyncMock(),
+        reply_text=AsyncMock(),
+    )
+    update = SimpleNamespace(message=message)
+    context = SimpleNamespace(
+        user_data={
+            "admin_state": "waiting_product_image",
+            "admin_image_product_id": 7,
+        },
+        bot=SimpleNamespace(get_file=AsyncMock(return_value=telegram_file)),
+    )
+    product = SimpleNamespace(id=7, images=[], name="Chair", name_am=None)
+    service = SimpleNamespace(
+        product_repo=SimpleNamespace(
+            get_by_id=AsyncMock(return_value=product),
+            update=AsyncMock(),
+        )
+    )
+
+    @asynccontextmanager
+    async def transaction_session():
+        yield object()
+
+    monkeypatch.setattr(admin_input, "ProductService", lambda _db: service)
+    monkeypatch.setattr(admin_input, "transaction_session", transaction_session)
+
+    await admin_input.handle_admin_photo_input(update, context)
+
+    service.product_repo.update.assert_awaited_once()
+    url = service.product_repo.update.await_args.args[1]["images"][0]
+    saved_file = tmp_path / url.rsplit("/", 1)[-1]
+    assert saved_file.read_bytes() == b"image bytes"
+    assert url.startswith("/app/static/uploads/")
+    if os.name != "nt":
+        assert stat.S_IMODE(saved_file.stat().st_mode) == 0o644
 
 
 def test_remote_product_image_remains_a_url():

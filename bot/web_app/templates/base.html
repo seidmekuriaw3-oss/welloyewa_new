@@ -332,6 +332,13 @@
 <script src="/app/static/js/app.js?v=brand-scan-1"></script>
 
 <script>
+window.localizedCategoryName = (category, language = window.WEB_APP_LANGUAGE || 'am') => {
+    const slug = category?.slug || '';
+    if (language === 'am') return category?.name_am || category?.name || slug;
+    if (language === 'om') return category?.name_om || category?.name || slug;
+    return category?.name || slug;
+};
+
 const sharedProfileText = {{ profile_text | tojson }};
 function sharedProfileTranslate(value) {
     const text = String(value ?? '');
@@ -454,9 +461,7 @@ function initCategoryBrowser() {
 
     const path = [];
     const language = '{{ page_language|default("am") }}';
-    const categoryName = category => language === 'am'
-        ? (category.name_am || category.name || category.slug || '{{ profile_text.get("Category", "ምድብ") }}')
-        : (category.name || category.name_am || category.slug || '{{ profile_text.get("Category", "Category") }}');
+    const categoryName = category => window.localizedCategoryName(category, language);
     const categoryHref = category =>
         `/app/?${new URLSearchParams({ category: String(category.id), lang: language }).toString()}#productsSection`;
     const productCount = category => {
@@ -503,7 +508,7 @@ function initCategoryBrowser() {
             : (path.length ? categoryName(path[path.length - 1]) : '{{ profile_text.get("All categories", "All categories") }}');
         const visible = query
             ? flatten(categories).filter(({ category }) => [
-                category.name, category.name_am, category.slug,
+                category.name, category.name_am, category.name_om, category.slug,
             ].some(value => String(value || '').toLocaleLowerCase().includes(query)))
             : (path.length
                 ? (Array.isArray(path[path.length - 1].children) ? path[path.length - 1].children : [])
@@ -679,9 +684,10 @@ async function initCategoryMegaMenu() {
         const categories = await loadStoreCategoryTree();
         if (!Array.isArray(categories) || !categories.length) return;
 
-        const nameFor = category => '{{ page_language|default("am") }}' === 'am'
-                ? (category.name_am || category.name || category.slug || '{{ profile_text.get("Category", "ምድብ") }}')
-                : (category.name || category.name_am || category.slug || '{{ profile_text.get("Category", "Category") }}');
+        const nameFor = category => window.localizedCategoryName(
+            category,
+            '{{ page_language|default("am") }}'
+        );
         const appendCount = (element, category) => {
             const count = Number(category.product_count);
             const badge = document.createElement('span');

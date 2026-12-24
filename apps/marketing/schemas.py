@@ -6,10 +6,86 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
-from pydantic import Field, validator
+from pydantic import ConfigDict, Field, field_validator, model_validator, validator
 
 from apps.common.schemas import BaseSchema, IdSchema, TimestampSchema
+
+
+def _validate_home_video_media_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if (
+        not value
+        or value != value.strip()
+        or "\\" in value
+        or any(character.isspace() or ord(character) < 32 for character in value)
+    ):
+        raise ValueError("Video media URLs must be non-empty and contain no whitespace.")
+
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme:
+            if parsed.scheme.lower() != "https" or not parsed.netloc:
+                raise ValueError("External video media URLs must use HTTPS.")
+            if parsed.username or parsed.password or not parsed.hostname:
+                raise ValueError("External video media URLs must have a public hostname.")
+            _ = parsed.port
+            return value
+
+        if parsed.netloc or not parsed.path.startswith(("/app/media/", "/app/static/")):
+            raise ValueError("Local video media URLs must use /app/media/ or /app/static/.")
+        decoded_path = unquote(parsed.path)
+        if not decoded_path.startswith(("/app/media/", "/app/static/")) or any(
+            segment == ".." for segment in decoded_path.split("/")
+        ):
+            raise ValueError("Local video media URLs cannot traverse directories.")
+    except ValueError as exc:
+        raise ValueError("Video media URL is invalid or uses an unsupported location.") from exc
+    return value
+
+
+class HomepageVideoAdConfig(BaseSchema):
+    """Validated, environment-configured video ad shown on the storefront homepage."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    slug: str = Field(..., min_length=1, max_length=120)
+    src: str = Field(..., min_length=1, max_length=2048)
+    poster: str | None = Field(None, max_length=2048)
+    title_en: str | None = Field(None, max_length=300)
+    title_am: str | None = Field(None, max_length=300)
+    title_om: str | None = Field(None, max_length=300)
+    description_en: str | None = Field(None, max_length=1000)
+    description_am: str | None = Field(None, max_length=1000)
+    description_om: str | None = Field(None, max_length=1000)
+    is_active: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_legacy_config_keys(cls, value):
+        if not isinstance(value, dict):
+            return value
+        normalized = dict(value)
+        for key, aliases in (
+            ("src", ("video_url",)),
+            ("poster", ("poster_url",)),
+            ("title_en", ("title",)),
+            ("description_en", ("description",)),
+        ):
+            if key not in normalized:
+                for alias in aliases:
+                    if alias in normalized:
+                        normalized[key] = normalized[alias]
+                        break
+        return normalized
+
+    @field_validator("src", "poster")
+    @classmethod
+    def validate_media_url(cls, value: str | None) -> str | None:
+        return _validate_home_video_media_url(value)
+
 
 # ============================
 # Coupon Schemas

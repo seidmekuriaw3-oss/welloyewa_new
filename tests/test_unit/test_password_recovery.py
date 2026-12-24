@@ -4,12 +4,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.users.password_recovery import PasswordRecoveryService
-from core.exceptions import AuthenticationError
-from infrastructure.notifications import email_service, telegram_notifier
 from apps.users import schemas
-from infrastructure.api.v1.endpoints import users as users_endpoint
+from apps.users.password_recovery import PasswordRecoveryService
 from bot.handlers import account_recovery
+from core.exceptions import AuthenticationError
+from infrastructure.api.v1.endpoints import users as users_endpoint
+from infrastructure.notifications import email_service, telegram_notifier
 
 
 class FakeRedis:
@@ -42,7 +42,7 @@ class FakeRedis:
 
     async def eval(self, _script, numkeys, *args):
         assert numkeys == 2
-        code_key, attempts_key, expected_digest, ttl, max_attempts = args
+        code_key, attempts_key, expected_digest, _ttl, max_attempts = args
         if code_key not in self.values:
             return 0
         if self.values[code_key] == expected_digest:

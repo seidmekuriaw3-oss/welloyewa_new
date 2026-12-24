@@ -187,72 +187,53 @@ docker-compose logs -f
 
 ### 2. Production Docker Compose
 
-Create `docker-compose.prod.yml`:
+Use the repository-root `docker-compose.yml` as the canonical Compose definition. Copy
+`.env.example` to `.env`, replace its required placeholders, and choose one of the
+following ingress modes with `NGINX_CONFIG`.
 
-```yaml
-version: '3.9'
+#### Nginx terminates TLS
 
-services:
-  postgres:
-    image: postgres:15-alpine
-    restart: always
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - wolloyewa_network
+Set `NGINX_CONFIG=./devops/nginx/nginx.conf`. Provision certificates outside the
+repository at `./devops/nginx/ssl/` before starting Compose:
 
-  redis:
-    image: redis:7-alpine
-    restart: always
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
-    volumes:
-      - redis_data:/data
-    networks:
-      - wolloyewa_network
+- `wolloyewa.crt`: certificate chain covering the configured website/API hosts
+- `wolloyewa.key`: matching private key
+- `ca.crt`: trusted CA chain used for OCSP stapling
 
-  app:
-    build:
-      context: .
-      target: production
-    restart: always
-    environment:
-      - ENVIRONMENT=production
-      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
-      - ADMIN_IDS=${ADMIN_IDS}
-    depends_on:
-      - postgres
-      - redis
-    networks:
-      - wolloyewa_network
+Compose publishes ports 80 and 443. Nginx returns HTTP 200 for `/nginx-health` on
+port 80 and redirects other HTTP requests to HTTPS. The apex host proxies `/` and
+`/app/` (including `/app/static/`) to the application; `/static/` and `/media/`
+are served from the existing Compose mounts. Do not commit certificate or key files.
 
-  nginx:
-    image: nginx:alpine
-    restart: always
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./devops/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./devops/nginx/ssl:/etc/nginx/ssl:ro
-    depends_on:
-      - app
-    networks:
-      - wolloyewa_network
+#### Cloudflare Quick Tunnel with an HTTP origin
 
-volumes:
-  postgres_data:
-  redis_data:
+Set `NGINX_CONFIG=./devops/nginx/nginx.dev.conf` when local Nginx certificates are
+not available. Enable the existing tunnel profile with
+`docker compose --profile tunnel up -d`. Cloudflare provides public HTTPS; the
+Quick Tunnel continues to forward HTTP to `app:8080`. Set `WEB_APP_URL` and
+`TELEGRAM_WEBHOOK_URL` to the HTTPS tunnel URL printed in the Cloudflared logs.
 
-networks:
-  wolloyewa_network:
-    driver: bridge
-```
+The application always listens on internal port 8080. `APP_HOST_PORT` optionally
+changes the loopback-only host port for direct local access; Nginx and Cloudflared
+continue to use `app:8080`.
+
+#### Persistent uploaded images
+
+Compose stores product uploads and private profile images in separate named volumes,
+mounted at the paths already used by the application. Product URLs remain
+`/app/static/uploads/<filename>`; profile images remain available only through the
+authenticated `/app/api/user/profile/photo` endpoint. Product files are stored as
+`0644`; the private profile directory and files use `0700` and `0600`.
+
+Before applying this change to an existing installation, back up both upload
+directories from the current application container before recreating it. Seed the
+new Compose-project volumes from that backup using a temporary copy container with
+the backup mounted read-only. Do not overwrite a destination file with a different
+SHA-256 hash; stop and resolve any conflict first. Set volume ownership to the app
+UID/GID (`1001:1001` by default), then verify file counts and hashes before starting
+the updated app. The profile directory may not exist on older installations and can
+be skipped if absent. Keep the backup through the rollback window, and never use
+`docker compose down -v` for this migration.
 
 ---
 

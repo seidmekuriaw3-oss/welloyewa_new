@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.common.schemas import MessageResponse, PaginatedResponse
+from apps.users.password_recovery import PasswordRecoveryService
 from apps.users.schemas import (
     ChangePasswordRequest,
     PasswordResetStartRequest,
@@ -21,10 +22,8 @@ from apps.users.schemas import (
     VendorResponse,
     VendorUpdate,
 )
-from apps.users.password_recovery import PasswordRecoveryService
 from apps.users.services import AuthService, UserService, VendorService
 from core.config import settings
-from core.logger import logger
 from core.dependencies import (
     get_current_admin,
     get_current_user,
@@ -36,6 +35,7 @@ from core.exceptions import (
     NotFoundError,
     ValidationError,
 )
+from core.logger import logger
 
 router = APIRouter()
 

@@ -69,7 +69,7 @@ __all__ = [
     "reports",
     "search",
     "start",
-    "vendor_registration",
     "users_admin",
+    "vendor_registration",
     "wishlist",
 ]

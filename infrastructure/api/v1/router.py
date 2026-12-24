@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends
 
 from core.config import settings
 from core.dependencies import check_rate_limit
-
 from infrastructure.api.v1.endpoints import (
     admin,
     analytics,

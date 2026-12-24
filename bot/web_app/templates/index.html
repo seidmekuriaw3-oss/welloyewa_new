@@ -62,6 +62,7 @@
             <video class="home-video-preview-player" id="homeVideoPreviewPlayer" controls muted loop playsinline
                    preload="metadata" poster="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_website_header.svg"
                    aria-label="{{ profile_text.get('Video preview', 'የቪዲዮ ቅድመ እይታ' if page_language|default('am') == 'am' else 'Video preview') }}"></video>
+            <p class="home-video-preview-description" id="homeVideoPreviewDescription" hidden></p>
             <p class="home-video-preview-status" id="homeVideoPreviewStatus" role="status" hidden></p>
         </div>
     </dialog>
@@ -494,9 +495,7 @@ function initHomeCategoryPreview(grid, categories) {
         preview.style.left = `${left}px`;
         preview.style.top = `${top}px`;
     };
-    const categoryName = category => PAGE_LANGUAGE === 'am'
-        ? (category.name_am || category.name || category.slug || pageText('Category'))
-        : (category.name || category.name_am || category.slug || pageText('Category'));
+    const categoryName = category => window.localizedCategoryName(category, PAGE_LANGUAGE);
     const categoryHref = category => {
         const params = new URLSearchParams({
             category: String(category.id),
@@ -703,6 +702,38 @@ function onGlobalSearch(value) {
     }, 250);
 }
 
+function safeHomeVideoUrl(value) {
+    if (
+        typeof value !== 'string' ||
+        !value ||
+        value !== value.trim() ||
+        value.startsWith('//') ||
+        value.includes('\\') ||
+        /[\u0000-\u001f\u007f]/.test(value)
+    ) return '';
+    try {
+        const url = new URL(value, window.location.origin);
+        if (/^https:\/\//i.test(value)) {
+            return url.protocol === 'https:' && url.hostname && !url.username && !url.password
+                ? value
+                : '';
+        }
+        if (
+            !value.startsWith('/') ||
+            url.origin !== window.location.origin ||
+            !/^\/app\/(?:media|static)\//.test(url.pathname)
+        ) return '';
+        const decodedPath = decodeURIComponent(url.pathname);
+        if (
+            !/^\/app\/(?:media|static)\//.test(decodedPath) ||
+            decodedPath.split('/').includes('..')
+        ) return '';
+        return value;
+    } catch {
+        return '';
+    }
+}
+
 function initHomeVideoAds() {
     const track = document.getElementById('homeVideoAdsTrack');
     const empty = document.getElementById('homeVideoAdsEmpty');
@@ -712,32 +743,30 @@ function initHomeVideoAds() {
     const dialog = document.getElementById('homeVideoPreview');
     const player = document.getElementById('homeVideoPreviewPlayer');
     const previewTitle = document.getElementById('homeVideoPreviewTitle');
+    const previewDescription = document.getElementById('homeVideoPreviewDescription');
     const previewStatus = document.getElementById('homeVideoPreviewStatus');
     const close = document.getElementById('homeVideoPreviewClose');
-    if (!track || !empty || !controls || !previous || !next || !dialog || !player || !previewTitle || !previewStatus || !close) return;
+    if (!track || !empty || !controls || !previous || !next || !dialog || !player || !previewTitle || !previewDescription || !previewStatus || !close) return;
 
-    const safeUrl = window.safeUrl;
-    const posterFallback = typeof safeUrl === 'function'
-        ? safeUrl(HOME_VIDEO_POSTER_FALLBACK)
-        : '';
+    const posterFallback = safeHomeVideoUrl(HOME_VIDEO_POSTER_FALLBACK);
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const autoplayCards = [];
     const ads = (Array.isArray(HOME_VIDEO_ADS) ? HOME_VIDEO_ADS : [])
         .filter(ad => ad && typeof ad === 'object')
         .map(ad => {
             const rawSource = typeof ad.src === 'string'
                 ? ad.src
                 : typeof ad.video_url === 'string' ? ad.video_url : '';
-            const source = typeof safeUrl === 'function' ? safeUrl(rawSource) : '';
+            const source = safeHomeVideoUrl(rawSource);
             if (!source) return null;
-            const candidates = PAGE_LANGUAGE === 'am'
-                ? [ad.title_am, ad.title]
-                : [ad.title, ad.title_am];
-            const title = candidates.find(value => typeof value === 'string' && value.trim())?.trim()
+            const title = (typeof ad.title === 'string' && ad.title.trim())
+                || (typeof ad.slug === 'string' && ad.slug.trim())
                 || HOME_VIDEO_AD_COPY.watch;
-            const poster = typeof ad.poster === 'string' && typeof safeUrl === 'function'
-                ? safeUrl(ad.poster) || posterFallback
+            const description = typeof ad.description === 'string' ? ad.description.trim() : '';
+            const poster = typeof ad.poster === 'string'
+                ? safeHomeVideoUrl(ad.poster) || posterFallback
                 : posterFallback;
-            return { source, poster, title };
+            return { source, poster, title, description };
         })
         .filter(Boolean);
 
@@ -747,6 +776,8 @@ function initHomeVideoAds() {
     };
     const openPreview = ad => {
         previewTitle.textContent = ad.title;
+        previewDescription.textContent = ad.description;
+        previewDescription.hidden = !ad.description;
         previewStatus.hidden = true;
         player.pause();
         player.src = ad.source;
@@ -779,7 +810,10 @@ function initHomeVideoAds() {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'home-video-ad';
-        card.setAttribute('aria-label', `${HOME_VIDEO_AD_COPY.watch}: ${ad.title}`);
+        card.setAttribute(
+            'aria-label',
+            `${HOME_VIDEO_AD_COPY.watch}: ${ad.title}${ad.description ? ` — ${ad.description}` : ''}`
+        );
 
         const media = document.createElement('span');
         media.className = 'home-video-ad-media';
@@ -792,7 +826,7 @@ function initHomeVideoAds() {
         video.setAttribute('loop', '');
         video.setAttribute('playsinline', '');
         video.preload = reduceMotion.matches ? 'none' : 'metadata';
-        video.autoplay = !reduceMotion.matches;
+        video.autoplay = !reduceMotion.matches && !('IntersectionObserver' in window);
         video.poster = ad.poster;
         video.src = ad.source;
         video.setAttribute('aria-hidden', 'true');
@@ -816,14 +850,46 @@ function initHomeVideoAds() {
         play.textContent = '▶';
         play.setAttribute('aria-hidden', 'true');
         media.append(video, unavailable, play);
+        const copy = document.createElement('span');
+        copy.className = 'home-video-ad-copy';
         const title = document.createElement('span');
         title.className = 'home-video-ad-title';
         title.textContent = ad.title;
-        media.append(progress, title);
+        copy.append(title);
+        if (ad.description) {
+            const description = document.createElement('span');
+            description.className = 'home-video-ad-description';
+            description.textContent = ad.description;
+            copy.append(description);
+        }
+        media.append(progress, copy);
         card.append(media);
         card.addEventListener('click', () => openPreview(ad));
         track.append(card);
+        autoplayCards.push({ card, video });
     });
+
+    if (!reduceMotion.matches && 'IntersectionObserver' in window) {
+        const videoObserver = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                const video = entry.target.querySelector('.home-video-ad-player');
+                if (!video) return;
+                if (entry.isIntersecting && entry.intersectionRatio >= 0.35) {
+                    entry.target.classList.add('is-playing');
+                    const playback = video.play();
+                    if (playback && typeof playback.catch === 'function') {
+                        playback.catch(() => entry.target.classList.remove('is-playing'));
+                    }
+                } else {
+                    video.pause();
+                    entry.target.classList.remove('is-playing');
+                }
+            });
+        }, { threshold: [0, 0.35] });
+        autoplayCards.forEach(({ card }) => videoObserver.observe(card));
+    } else if (!reduceMotion.matches) {
+        autoplayCards.forEach(({ card }) => card.classList.add('is-playing'));
+    }
 
     player.addEventListener('error', () => showUnavailable(HOME_VIDEO_AD_COPY.unavailable));
     close.addEventListener('click', () => dialog.close());
@@ -887,9 +953,7 @@ async function loadHomeCats() {
             </button>`;
         grid.innerHTML = allCategoriesButton + items.map(category => {
             const isActive = Number(category.id) === activeCatId;
-            const categoryName = PAGE_LANGUAGE === 'am'
-                ? (category.name_am || category.name || category.slug || pageText('Category'))
-                : (category.name || category.name_am || category.slug || pageText('Category'));
+            const categoryName = window.localizedCategoryName(category, PAGE_LANGUAGE);
             const count = Number(category.product_count);
             const countLabel = Number.isFinite(count) ? Math.max(0, Math.floor(count)).toLocaleString() : '0';
             const children = Array.isArray(category.children) ? category.children : [];

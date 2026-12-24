@@ -32,7 +32,7 @@ def _serialize_vendor_order(order, vendor_id: int) -> OrderResponse:
     response = OrderResponse.model_validate(order)
     response.items = [
         serialized
-        for serialized, item in zip(response.items, order.items)
+        for serialized, item in zip(response.items, order.items, strict=False)
         if item.vendor_id == vendor_id
     ]
     return response

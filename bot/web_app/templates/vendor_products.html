@@ -136,7 +136,7 @@ async function loadVendorCategories() {
     const select = document.getElementById('vendorProductCategory');
     select.innerHTML = '<option value="">ምድብ ይምረጡ (አማራጭ)</option>' +
         categories.map(category =>
-            `<option value="${Number(category.id)}">${he(category.name_am || category.name)}</option>`
+            `<option value="${Number(category.id)}">${he(window.localizedCategoryName(category))}</option>`
         ).join('');
 }
 

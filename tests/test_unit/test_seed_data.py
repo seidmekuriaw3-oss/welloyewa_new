@@ -1,6 +1,11 @@
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
 
 from apps.products.default_categories import MARKETPLACE_CATEGORY_ADDITIONS
+from scripts import seed_data
 from scripts.seed_data import CATEGORIES, PRODUCT_PHOTOS, PRODUCTS, product_img
 
 
@@ -46,6 +51,8 @@ def test_marketplace_category_defaults_are_additive_and_three_levels_deep():
         "fashion-womens-fashion"
     )
     assert len(MARKETPLACE_CATEGORY_ADDITIONS) == 185
+    assert all(category.get("name_am") is None for category in MARKETPLACE_CATEGORY_ADDITIONS)
+    assert all("name_om" not in category for category in MARKETPLACE_CATEGORY_ADDITIONS)
 
     expected_children = {
         "beauty-personal-care": {
@@ -176,6 +183,29 @@ def test_marketplace_category_defaults_are_additive_and_three_levels_deep():
         } == expected_names
 
 
+@pytest.mark.asyncio
+async def test_seed_categories_skips_categories_with_existing_slugs(monkeypatch):
+    existing = SimpleNamespace(id=42, slug="existing-category")
+    query_result = Mock()
+    query_result.scalars.return_value.first.return_value = existing
+    session = SimpleNamespace(
+        execute=AsyncMock(return_value=query_result),
+        add=Mock(),
+        flush=AsyncMock(),
+    )
+    monkeypatch.setattr(
+        seed_data,
+        "CATEGORIES",
+        [{"name": "Existing", "name_am": None, "slug": "existing-category"}],
+    )
+
+    categories_by_slug = await seed_data._seed_categories(session)
+
+    assert categories_by_slug == {"existing-category": existing}
+    session.add.assert_not_called()
+    session.flush.assert_not_awaited()
+
+
 def test_seed_photos_cover_twenty_distinct_demo_products():
     assert len(PRODUCT_PHOTOS) == 20
     assert len(set(PRODUCT_PHOTOS.values())) == 20
@@ -194,7 +224,7 @@ def test_seed_photo_url_is_pexels_for_curated_products_and_picsum_for_rest():
     assert product_img(uncurated).startswith("https://picsum.photos/seed/")
 
 
-def test_homepage_has_five_photo_promotion_cards():
+def test_homepage_uses_configurable_video_ads_with_empty_state():
     template = (
         Path(__file__).resolve().parents[2]
         / "bot"
@@ -204,5 +234,8 @@ def test_homepage_has_five_photo_promotion_cards():
     )
     content = template.read_text(encoding="utf-8")
 
-    assert content.count('class="promo-card') == 5
-    assert content.count("images.pexels.com/photos/") >= 5
+    assert '<section class="home-video-ads"' in content
+    assert 'id="homeVideoAdsTrack"' in content
+    assert 'id="homeVideoAdsEmpty"' in content
+    assert "const HOME_VIDEO_ADS =" in content
+    assert "initHomeVideoAds();" in content

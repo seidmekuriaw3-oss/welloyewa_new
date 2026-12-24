@@ -5,7 +5,8 @@ from sqlalchemy.dialects import postgresql
 
 from apps.inventory.models import InventoryMovement
 from apps.orders.models import Order
-from apps.products.models import Product
+from apps.products.models import Category, Product
+from apps.products.schemas import CategoryResponse
 from apps.users.models import User
 from apps.users.schemas import UserResponse
 from core.constants import (
@@ -103,6 +104,44 @@ def test_migration_columns_are_mapped_by_models():
     } <= set(Order.__table__.c.keys())
 
     assert User.__table__.c.verified_at.type.python_type is datetime
+
+
+@pytest.mark.parametrize("name_om", [None, "OM_TRANSLATION"])
+def test_category_name_om_model_and_schema_round_trip(name_om):
+    now = datetime.now()
+    category = Category(
+        id=37,
+        name="Appliances",
+        name_am="AM_TRANSLATION",
+        name_om=name_om,
+        slug="appliances",
+        parent_id=12,
+        display_order=0,
+        is_active=True,
+        is_featured=False,
+        product_count=0,
+        created_at=now,
+        updated_at=now,
+    )
+
+    response = CategoryResponse.model_validate(category)
+
+    assert Category.__table__.c.name_om.nullable is True
+    assert Category.__table__.c.name_om.type.length == 100
+    assert response.id == 37
+    assert response.name == "Appliances"
+    assert response.name_am == "AM_TRANSLATION"
+    assert response.name_om == name_om
+    assert response.parent_id == 12
+
+
+def test_category_localization_does_not_change_category_or_product_relationships():
+    assert next(iter(Category.__table__.c.parent_id.foreign_keys)).target_fullname == (
+        "categories.id"
+    )
+    assert next(iter(Product.__table__.c.category_id.foreign_keys)).target_fullname == (
+        "categories.id"
+    )
 
 
 def test_session_factory_proxy_requires_database_initialization(monkeypatch):

@@ -43,6 +43,7 @@ from sqlalchemy.exc import IntegrityError
 from telegram import Bot
 from telegram.error import TelegramError
 
+from apps.marketing.schemas import HomepageVideoAdConfig
 from apps.orders.services import OrderService
 from apps.products.models import Product
 from apps.products.services import ProductService
@@ -667,6 +668,52 @@ async def _send_order_confirmation(
 _BASE_CTX = {"project_name": settings.PROJECT_NAME}
 
 
+def _homepage_video_ads(language: str) -> list[dict[str, str | None]]:
+    try:
+        configured_ads = json.loads(settings.HOME_VIDEO_ADS_JSON)
+    except (json.JSONDecodeError, TypeError):
+        logger.warning("HOME_VIDEO_ADS_JSON is invalid; rendering the empty video-ad state.")
+        return []
+
+    if not isinstance(configured_ads, list):
+        logger.warning("HOME_VIDEO_ADS_JSON must contain a JSON array.")
+        return []
+
+    def first_copy(*values: str | None) -> str:
+        return next((value.strip() for value in values if value and value.strip()), "")
+
+    localized_ads = []
+    for index, raw_ad in enumerate(configured_ads):
+        try:
+            ad = HomepageVideoAdConfig.model_validate(raw_ad)
+        except PydanticValidationError:
+            logger.warning("Ignoring invalid homepage video ad at configuration index %s.", index)
+            continue
+        if not ad.is_active:
+            continue
+
+        if language == "am":
+            title = first_copy(ad.title_am, ad.title_en, ad.slug)
+            description = first_copy(ad.description_am, ad.description_en)
+        elif language == "om":
+            title = first_copy(ad.title_om, ad.title_en, ad.slug)
+            description = first_copy(ad.description_om, ad.description_en)
+        else:
+            title = first_copy(ad.title_en, ad.slug)
+            description = first_copy(ad.description_en)
+
+        localized_ads.append(
+            {
+                "slug": ad.slug,
+                "src": ad.src,
+                "poster": ad.poster,
+                "title": title,
+                "description": description,
+            }
+        )
+    return localized_ads
+
+
 def _localized_page_context(request: Request, page: str) -> dict[str, object]:
     from bot.localization import SUPPORTED_LANGUAGES, get_web_profile_translations
 
@@ -684,7 +731,9 @@ def _localized_page_context(request: Request, page: str) -> dict[str, object]:
 
 @web_app_router.get("/", response_class=HTMLResponse)
 async def index_page(request: Request):
-    return templates.TemplateResponse(request, "index.html", _localized_page_context(request, "home"))
+    page_context = _localized_page_context(request, "home")
+    page_context["video_ads"] = _homepage_video_ads(str(page_context["page_language"]))
+    return templates.TemplateResponse(request, "index.html", page_context)
 
 
 @web_app_router.get("/login", response_class=HTMLResponse)
@@ -1522,8 +1571,16 @@ async def web_vendor_create_product(
             normalized = _normalize_uploaded_product_image(image_data)
             filename = f"{uuid4().hex}.webp"
             image_path = uploads_dir / filename
-            await asyncio.to_thread(image_path.write_bytes, normalized)
+            descriptor = await asyncio.to_thread(
+                os.open,
+                image_path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o644,
+            )
             uploaded_paths.append(image_path)
+            with os.fdopen(descriptor, "wb") as image_file:
+                await asyncio.to_thread(image_file.write, normalized)
+            await asyncio.to_thread(os.chmod, image_path, 0o644)
             image_urls.append(f"/app/static/uploads/{filename}")
 
         product_data = ProductCreate(
@@ -1716,6 +1773,7 @@ async def get_categories(db=Depends(get_db_session)):
             "id": category.id,
             "name": category.name,
             "name_am": category.name_am or "",
+            "name_om": category.name_om or "",
             "slug": category.slug or category.name,
             "parent_id": category.parent_id,
             "description": category.description or "",
@@ -1963,7 +2021,11 @@ async def search_products(q: str = "", limit: int = 6, db=Depends(get_db_session
 
 
 @web_app_router.get("/api/product/{product_id}")
-async def get_product(product_id: int, db=Depends(get_db_session)):
+async def get_product(
+    product_id: int,
+    availability_only: bool = False,
+    db=Depends(get_db_session),
+):
     """Get single product."""
     product_service = ProductService(db)
     product = await product_service.get_product(product_id)
@@ -1971,7 +2033,78 @@ async def get_product(product_id: int, db=Depends(get_db_session)):
 
     if not product or product.status != ProductStatus.ACTIVE:
         raise HTTPException(status_code=404, detail="Product not found")
-    return product.to_dict()
+
+    if availability_only:
+        return {
+            "id": product.id,
+            "price": float(product.price),
+            "stock_quantity": product.stock_quantity,
+        }
+
+    from sqlalchemy import func, select
+
+    from apps.products.models import Product, Review
+
+    payload = product.to_dict()
+    vendor = getattr(product, "vendor", None)
+    if vendor is not None:
+        vendor_reviews = await db.execute(
+            select(func.avg(Review.rating), func.count(Review.id))
+            .join(Product, Product.id == Review.product_id)
+            .where(
+                Product.vendor_id == product.vendor_id,
+                Product.is_deleted.is_(False),
+                Product.status == ProductStatus.ACTIVE,
+                Review.is_approved.is_(True),
+            )
+        )
+        average_rating, review_count = vendor_reviews.one()
+        payload.update(
+            {
+                "vendor_name": vendor.business_name,
+                "vendor_rating": float(average_rating or 0),
+                "vendor_reviews_count": int(review_count or 0),
+                "vendor_is_verified": bool(vendor.is_approved),
+                "vendor_since": vendor.created_at.isoformat() if vendor.created_at else None,
+                "vendor_phone": vendor.business_phone or "",
+                "vendor_region": vendor.region or "",
+                "vendor_city": vendor.city or "",
+                "vendor_district": vendor.subcity or "",
+            }
+        )
+
+    category = getattr(product, "category_rel", None)
+    if category is not None:
+        payload.update(
+            {
+                "category_name": category.name,
+                "category_name_am": category.name_am or "",
+                "category_name_om": category.name_om or "",
+                "category_slug": category.slug,
+            }
+        )
+        market_range = await db.execute(
+            select(
+                func.count(Product.id),
+                func.min(Product.price),
+                func.max(Product.price),
+            ).where(
+                Product.category_id == category.id,
+                Product.is_deleted.is_(False),
+                Product.status == ProductStatus.ACTIVE,
+            )
+        )
+        listing_count, price_min, price_max = market_range.one()
+        if listing_count and listing_count > 1:
+            payload["market_price_min"] = float(price_min)
+            payload["market_price_max"] = float(price_max)
+
+    metadata = payload.get("extra_data")
+    payload["is_negotiable"] = bool(
+        isinstance(metadata, dict)
+        and (metadata.get("is_negotiable") is True or metadata.get("negotiable") is True)
+    )
+    return payload
 
 
 def _user_from_bearer(request: Request | str, db) -> int | None:

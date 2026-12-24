@@ -2,22 +2,20 @@
 {% block title %}{{ commerce_text.product_page_title }} — {{ commerce_text.product_store_name }}{% endblock %}
 
 {% block content %}
-
-<div style="padding:12px 16px;display:flex;align-items:center;gap:8px;background:var(--white);border-bottom:1px solid var(--border);position:sticky;top:56px;z-index:90">
-    <button onclick="history.back()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:4px 8px;color:var(--text);line-height:1">‹</button>
-    <span style="font-size:15px;font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="productBreadcrumb">{{ commerce_text.product_page_title }}</span>
-    <a href="/app/cart" style="position:relative;font-size:22px;text-decoration:none">
-        🛒<span class="cart-badge" id="navCartBadge2" style="display:none;position:absolute;top:-4px;right:-6px;background:var(--danger);color:white;border-radius:999px;font-size:9px;min-width:16px;height:16px;display:none;align-items:center;justify-content:center;font-weight:700;padding:0 3px">0</span>
+<div class="product-breadcrumb-bar">
+    <a href="/app/?lang={{ page_language|default('am') }}" aria-label="{{ commerce_text.product_back_to_products }}">‹</a>
+    <span id="productBreadcrumb">{{ commerce_text.product_page_title }}</span>
+    <a href="/app/cart" class="product-cart-link" aria-label="{{ commerce_text.product_view_cart }}">
+        🛒<span class="cart-badge" id="navCartBadge2" hidden>0</span>
     </a>
 </div>
 
-<div id="productDetail" style="max-width:700px;margin:0 auto;padding-bottom:40px">
-    <div style="text-align:center;padding:60px 16px;color:var(--text-muted)">
-        <div style="font-size:40px;margin-bottom:12px">⏳</div>
+<main id="productDetail" class="product-page" aria-busy="true">
+    <div class="product-loading" role="status">
+        <span aria-hidden="true">⏳</span>
         <p>{{ commerce_text.product_loading }}</p>
     </div>
-</div>
-
+</main>
 {% endblock %}
 
 {% block scripts %}
@@ -29,25 +27,313 @@ let _qty = 1;
 let _prod = null;
 let _reviewPage = 1;
 let _reviewTotal = 0;
+let _gallerySlides = [];
+let _galleryIndex = 0;
+let _lightboxTrigger = null;
+let _galleryTouchStart = null;
 const _reviewPageSize = 5;
+
+function localizedProductName(product) {
+    if (_pageLanguage === 'am') return product.name_am || product.name || '';
+    if (_pageLanguage === 'om') return product.name_om || product.name || '';
+    return product.name || '';
+}
+
+function localizedProductDescription(product) {
+    if (_pageLanguage === 'am') return product.description_am || product.description || '';
+    if (_pageLanguage === 'om') return product.description_om || product.description || '';
+    return product.description || '';
+}
+
+function safeProductMediaUrl(value) {
+    if (typeof value !== 'string') return '';
+    const raw = value.trim();
+    if (!raw || /[\u0000-\u001f\\]/.test(raw)) return '';
+
+    const isLocalPath = raw.startsWith('/app/media/') || raw.startsWith('/app/static/');
+    if (isLocalPath) {
+        try {
+            const parsed = new URL(raw, window.location.origin);
+            const decodedPath = decodeURIComponent(parsed.pathname);
+            const hasUnsafePathCharacter = /[\u0000-\u001f\\]/.test(decodedPath);
+            const hasTraversal = decodedPath.split('/').some(part => part === '.' || part === '..');
+            const allowedPath = parsed.pathname.startsWith('/app/media/')
+                || parsed.pathname.startsWith('/app/static/');
+            return parsed.origin === window.location.origin
+                && allowedPath
+                && !hasTraversal
+                && !hasUnsafePathCharacter
+                ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+                : '';
+        } catch {
+            return '';
+        }
+    }
+
+    try {
+        const parsed = new URL(raw);
+        return parsed.protocol === 'https:' && !parsed.username && !parsed.password
+            ? parsed.href
+            : '';
+    } catch {
+        return '';
+    }
+}
+
+function productCurrency(value) {
+    const amount = Number(value);
+    return `ETB ${Number.isFinite(amount) ? amount.toLocaleString(_pageLanguage) : '0'}`;
+}
+
+function productGalleryMediaMarkup(slide, index) {
+    if (!slide) return '<div class="product-gallery-empty" aria-hidden="true">📦</div>';
+    if (slide.type === 'video') {
+        const poster = _gallerySlides.find(item => item.type === 'image')?.src || '';
+        return `<video class="product-gallery-video" src="${he(slide.src)}"
+                    ${poster ? `poster="${he(poster)}"` : ''}
+                    controls playsinline preload="metadata"
+                    aria-label="${he(_commerceText.product_gallery_video)}"></video>`;
+    }
+    return `<img class="product-gallery-image" src="${he(slide.src)}"
+                alt="${he(localizedProductName(_prod || {}) || _commerceText.product_page_title)}"
+                ${index === _galleryIndex ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+}
+
+function galleryPositionText() {
+    return _commerceText.product_gallery_position
+        .replace('{current}', String(_galleryIndex + 1))
+        .replace('{total}', String(_gallerySlides.length));
+}
+
+function renderProductGallery() {
+    const gallery = document.getElementById('productGallery');
+    if (!gallery) return;
+    const hasMultiple = _gallerySlides.length > 1;
+    gallery.innerHTML = `
+        <div class="product-gallery-stage" id="productGalleryStage" tabindex="0"
+             role="group" aria-roledescription="${he(_commerceText.product_gallery_carousel)}"
+             aria-label="${he(_commerceText.product_gallery_label)}">
+            <div class="product-gallery-media" id="productGalleryMedia">
+                ${productGalleryMediaMarkup(_gallerySlides[_galleryIndex], _galleryIndex)}
+            </div>
+            ${_gallerySlides.length ? `
+                <button type="button" class="product-gallery-expand" data-open-lightbox
+                        aria-label="${he(_commerceText.product_gallery_open)}">⤢</button>
+            ` : ''}
+            ${hasMultiple ? `
+                <button type="button" class="product-gallery-nav is-previous"
+                        data-gallery-action="previous"
+                        aria-label="${he(_commerceText.product_gallery_previous)}">‹</button>
+                <button type="button" class="product-gallery-nav is-next"
+                        data-gallery-action="next"
+                        aria-label="${he(_commerceText.product_gallery_next)}">›</button>
+            ` : ''}
+        </div>
+        ${hasMultiple ? `
+            <div class="product-gallery-thumbs" role="group"
+                 aria-label="${he(_commerceText.product_gallery_label)}">
+                ${_gallerySlides.map((slide, index) => `
+                    <button type="button" class="product-gallery-thumb"
+                            data-gallery-index="${index}" aria-pressed="${index === _galleryIndex}"
+                            aria-label="${he(slide.type === 'video'
+                                ? _commerceText.product_gallery_video
+                                : _commerceText.product_image_label.replace('{index}', index + 1))}">
+                        ${slide.type === 'video'
+                            ? `<span class="product-gallery-video-thumb" aria-hidden="true">▶</span>`
+                            : `<img src="${he(slide.src)}" alt="" loading="lazy">`}
+                    </button>
+                `).join('')}
+            </div>
+            <p class="sr-only" id="productGalleryPosition" aria-live="polite">${he(galleryPositionText())}</p>
+        ` : ''}
+    `;
+}
+
+function renderProductLightbox() {
+    const dialog = document.getElementById('productLightbox');
+    if (!dialog || !_gallerySlides.length) return;
+    const hasMultiple = _gallerySlides.length > 1;
+    dialog.innerHTML = `
+        <div class="product-lightbox-content">
+            <button type="button" class="product-lightbox-close" data-close-lightbox
+                    aria-label="${he(_commerceText.product_gallery_close)}">×</button>
+            <div class="product-lightbox-media">
+                ${productGalleryMediaMarkup(_gallerySlides[_galleryIndex], _galleryIndex)}
+            </div>
+            ${hasMultiple ? `
+                <button type="button" class="product-gallery-nav is-previous"
+                        data-gallery-action="previous"
+                        aria-label="${he(_commerceText.product_gallery_previous)}">‹</button>
+                <button type="button" class="product-gallery-nav is-next"
+                        data-gallery-action="next"
+                        aria-label="${he(_commerceText.product_gallery_next)}">›</button>
+                <p class="product-lightbox-position" aria-live="polite">${he(galleryPositionText())}</p>
+            ` : ''}
+        </div>
+    `;
+}
+
+function selectProductMedia(index, moveFocus = false, focusLightboxAction = '') {
+    if (!_gallerySlides.length) return;
+    _galleryIndex = (index + _gallerySlides.length) % _gallerySlides.length;
+    const media = document.getElementById('productGalleryMedia');
+    if (media) media.innerHTML = productGalleryMediaMarkup(_gallerySlides[_galleryIndex], _galleryIndex);
+    document.querySelectorAll('.product-gallery-thumb').forEach((button, buttonIndex) => {
+        button.setAttribute('aria-pressed', String(buttonIndex === _galleryIndex));
+    });
+    const position = document.getElementById('productGalleryPosition');
+    if (position) position.textContent = galleryPositionText();
+    const dialog = document.getElementById('productLightbox');
+    if (dialog?.open) {
+        renderProductLightbox();
+        if (focusLightboxAction) {
+            dialog.querySelector(`[data-gallery-action="${focusLightboxAction}"]`)?.focus();
+        }
+    }
+    if (moveFocus) {
+        document.querySelector(`.product-gallery-thumb[data-gallery-index="${_galleryIndex}"]`)
+            ?.focus({ preventScroll: true });
+    }
+}
+
+function openProductLightbox(trigger) {
+    const dialog = document.getElementById('productLightbox');
+    if (!dialog || !_gallerySlides.length || typeof dialog.showModal !== 'function') return;
+    _lightboxTrigger = trigger;
+    document.querySelector('#productGalleryMedia video')?.pause();
+    renderProductLightbox();
+    dialog.onclose = () => {
+        if (_lightboxTrigger?.isConnected) _lightboxTrigger.focus();
+        _lightboxTrigger = null;
+    };
+    dialog.showModal();
+    dialog.querySelector('[data-close-lightbox]')?.focus();
+}
+
+function changeQty(delta) {
+    const stock = Number(_prod?.stock_quantity || 0);
+    _qty = Math.min(stock, Math.max(1, _qty + delta));
+    const quantity = document.getElementById('qtyVal');
+    if (quantity) quantity.textContent = _qty;
+    const increase = document.getElementById('increaseQty');
+    if (increase) increase.disabled = _qty >= stock;
+    const lineTotal = document.getElementById('productLineTotal');
+    if (lineTotal) {
+        lineTotal.textContent = _commerceText.product_total.replace(
+            '{amount}',
+            (Number(_prod.price) * _qty).toLocaleString(_pageLanguage),
+        );
+    }
+}
+
+function doAddToCart() {
+    if (!_prod) return;
+    if (_qty > Number(_prod.stock_quantity || 0)) {
+        showToast(_commerceText.product_quantity_exceeds_stock);
+        return;
+    }
+    cart.add({ id: _prod.id, name: localizedProductName(_prod), price: Number(_prod.price) }, _qty);
+    refreshAllBadges();
+    document.getElementById('addCartBtn')?.setAttribute('hidden', '');
+    document.getElementById('goCartBtn')?.removeAttribute('hidden');
+    const mobileCart = document.getElementById('mobileGoCartBtn');
+    if (mobileCart) mobileCart.hidden = false;
+    const mobileAdd = document.getElementById('mobileAddCartBtn');
+    if (mobileAdd) mobileAdd.hidden = true;
+}
+
+function toggleProductWishlist() {
+    if (!_prod) return;
+    const button = document.getElementById('productWishlistToggle');
+    try {
+        const saved = productWishlist.toggle({
+            id: _prod.id,
+            name: localizedProductName(_prod),
+            price: _prod.price,
+            image: _gallerySlides.find(item => item.type === 'image')?.src || '',
+        });
+        button.classList.toggle('is-saved', saved);
+        button.setAttribute('aria-pressed', String(saved));
+        button.textContent = saved
+            ? _commerceText.product_wishlist_remove
+            : _commerceText.product_wishlist_add;
+        showToast(saved ? _commerceText.product_wishlist_added : _commerceText.product_wishlist_removed);
+    } catch (error) {
+        showToast(_commerceText.product_wishlist_error);
+        console.error('Could not update saved products.', error);
+    }
+}
+
+function productSpecRow(label, value) {
+    if (value === null || value === undefined || String(value).trim() === '') return '';
+    return `<tr class="product-spec-row"><th scope="row">${he(label)}</th><td>${he(value)}</td></tr>`;
+}
+
+async function loadSimilarProducts() {
+    const section = document.getElementById('similarProducts');
+    const list = document.getElementById('similarProductsList');
+    if (!section || !list || !_prod?.category_id) return;
+
+    const params = new URLSearchParams({
+        page: '1',
+        page_size: '8',
+        category_id: String(_prod.category_id),
+    });
+    try {
+        const response = await fetch(`/app/api/products?${params.toString()}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = await response.json();
+        const items = (Array.isArray(payload.items) ? payload.items : [])
+            .filter(item => Number(item.id) !== Number(_prod.id))
+            .slice(0, 4);
+        if (!items.length) return;
+        list.innerHTML = items.map(item => {
+            const title = localizedProductName(item);
+            const image = (Array.isArray(item.images) ? item.images : [])
+                .map(safeProductMediaUrl)
+                .find(Boolean);
+            return `
+                <a class="product-similar-card"
+                   href="/app/product/${Number(item.id)}?lang=${encodeURIComponent(_pageLanguage)}">
+                    ${image
+                        ? `<img src="${he(image)}" alt="" loading="lazy">`
+                        : `<span class="product-similar-placeholder" aria-hidden="true">📦</span>`}
+                    <span class="product-similar-info">
+                        <strong>${he(title)}</strong>
+                        <span>${he(productCurrency(item.price))}</span>
+                    </span>
+                </a>`;
+        }).join('');
+        section.hidden = false;
+    } catch (error) {
+        console.warn('Similar products could not be loaded.', error);
+    }
+}
 
 async function loadProduct() {
     const el = document.getElementById('productDetail');
+    el.setAttribute('aria-busy', 'true');
     try {
-        const resp = await fetch(`/app/api/product/${_pid}`, { cache: 'no-store' });
-        if (!resp.ok) throw new Error('not found');
-        _prod = await resp.json();
+        const response = await fetch(`/app/api/product/${_pid}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Product request failed with HTTP ${response.status}`);
+        _prod = await response.json();
 
-        const name   = _prod.name || '';
-        const nameAm = _prod.name_am || '';
-        const price  = Number(_prod.price || 0);
-        const cmpP   = _prod.compare_price ? Number(_prod.compare_price) : null;
-        const stock  = Number(_prod.stock_quantity || 0);
+        const name = localizedProductName(_prod);
+        const description = localizedProductDescription(_prod);
+        const price = Number(_prod.price || 0);
+        const comparePrice = _prod.compare_price ? Number(_prod.compare_price) : null;
+        const stock = Number(_prod.stock_quantity || 0);
         const inStock = stock > 0;
-        const imgs   = (Array.isArray(_prod.images) ? _prod.images : [])
-            .map(safeUrl)
+        _qty = Math.min(Math.max(1, _qty), Math.max(1, stock));
+
+        const images = (Array.isArray(_prod.images) ? _prod.images : [])
+            .map(safeProductMediaUrl)
             .filter(Boolean);
-        const desc   = _prod.description || _prod.description_am || '';
+        _gallerySlides = images.map(src => ({ type: 'image', src }));
+        const videoUrl = safeProductMediaUrl(_prod.video_url);
+        if (videoUrl) _gallerySlides.push({ type: 'video', src: videoUrl });
+        _galleryIndex = 0;
+
         let availableDiscounts = [];
         try {
             const promotionsResponse = await fetch('/app/api/discounts/active', { cache: 'no-store' });
@@ -64,148 +350,278 @@ async function loadProduct() {
         const discountBadges = applicableDiscounts.map(promo => {
             const value = promo.discount_type === 'percentage'
                 ? `${Number(promo.discount_value)}%`
-                : `ETB ${Number(promo.discount_value).toLocaleString()}`;
+                : productCurrency(promo.discount_value);
             const threshold = promo.minimum_order_value
-                ? ` · ${he(_commerceText.product_discount_minimum.replace('{amount}', Number(promo.minimum_order_value).toLocaleString()))}`
+                ? ` · ${_commerceText.product_discount_minimum.replace(
+                    '{amount}',
+                    Number(promo.minimum_order_value).toLocaleString(_pageLanguage),
+                )}`
                 : '';
             return `<button type="button" class="product-coupon-badge" data-product-coupon="${he(promo.code)}">
-                🎟️ ${he(value)} ${he(_commerceText.product_discount_label)} · ${he(_commerceText.product_coupon_code)} ${he(promo.code)}${threshold}
+                🎟️ ${he(value)} ${he(_commerceText.product_discount_label)} ·
+                ${he(_commerceText.product_coupon_code)} ${he(promo.code)}${he(threshold)}
             </button>`;
         }).join('');
 
+        const categoryName = _prod.category_id
+            ? window.localizedCategoryName({
+                name: _prod.category_name,
+                name_am: _prod.category_name_am,
+                name_om: _prod.category_name_om,
+                slug: _prod.category_slug,
+            }, _pageLanguage)
+            : '';
+        const location = [_prod.vendor_region, _prod.vendor_city, _prod.vendor_district]
+            .filter(value => typeof value === 'string' && value.trim())
+            .join(' · ');
+        const sellerName = _prod.vendor_name || _commerceText.product_store_name;
+        const sellerRating = Number(_prod.vendor_rating || 0);
+        const sellerReviews = Number(_prod.vendor_reviews_count || 0);
+        const verifiedBadge = _prod.vendor_is_verified
+            ? `<span class="product-verified-badge">✓ ${he(_commerceText.product_seller_verified)}</span>`
+            : '';
+        const sellerRatingMarkup = sellerReviews > 0
+            ? `<div class="product-seller-rating" aria-label="${he(
+                `${sellerRating.toFixed(1)} ${_commerceText.review_rating}, ${_commerceText.product_seller_review_count.replace('{count}', sellerReviews)}`,
+            )}">
+                <span aria-hidden="true">${'★'.repeat(Math.max(0, Math.min(5, Math.round(sellerRating))))}</span>
+                <strong>${sellerRating.toFixed(1)}</strong>
+                <small>${he(_commerceText.product_seller_review_count.replace('{count}', sellerReviews))}</small>
+            </div>`
+            : `<p class="product-unrated">${he(_commerceText.product_seller_unrated)}</p>`;
+        const sellerDate = _prod.vendor_since ? new Date(_prod.vendor_since) : null;
+        const sellerSince = sellerDate && !Number.isNaN(sellerDate.getTime())
+            ? _commerceText.product_seller_since.replace('{year}', String(sellerDate.getFullYear()))
+            : '';
+        const phone = String(_prod.vendor_phone || '').trim().replace(/[^\d+]/g, '');
+        const phoneHref = /^\+?\d{7,15}$/.test(phone) ? `tel:${phone}` : '';
+        const negotiable = _prod.is_negotiable === true
+            ? `<span class="product-negotiable-badge">${he(_commerceText.product_negotiable)}</span>`
+            : '';
+        const marketMinimum = Number(_prod.market_price_min);
+        const marketMaximum = Number(_prod.market_price_max);
+        const hasMarketRange = _prod.market_price_min !== null
+            && _prod.market_price_min !== undefined
+            && _prod.market_price_max !== null
+            && _prod.market_price_max !== undefined;
+        const marketRange = hasMarketRange
+            && Number.isFinite(marketMinimum)
+            && Number.isFinite(marketMaximum)
+            && marketMinimum >= 0
+            && marketMaximum >= marketMinimum
+            ? `<p class="product-market-range">
+                <span>${he(_commerceText.product_market_range)}</span>
+                <strong>${he(productCurrency(marketMinimum))} – ${he(productCurrency(marketMaximum))}</strong>
+            </p>`
+            : '';
+        const discountPercent = comparePrice && comparePrice > price
+            ? Math.round((comparePrice - price) / comparePrice * 100)
+            : null;
+        const specs = [
+            productSpecRow(_commerceText.product_spec_category, categoryName),
+            productSpecRow(_commerceText.product_spec_sku, _prod.sku),
+            productSpecRow(
+                _commerceText.product_spec_weight,
+                _prod.weight ? `${_prod.weight} kg` : '',
+            ),
+            productSpecRow(_commerceText.product_spec_dimensions, _prod.dimensions),
+            productSpecRow(
+                _commerceText.product_spec_stock,
+                inStock
+                    ? _commerceText.product_in_stock.replace(/^✅\s*/, '')
+                    : _commerceText.product_out_of_stock.replace(/^❌\s*/, ''),
+            ),
+        ].filter(Boolean).join('');
+
         document.getElementById('productBreadcrumb').textContent = name || _commerceText.product_page_title;
         document.title = `${name || _commerceText.product_page_title} — ${_commerceText.product_store_name}`;
-
-        const thumbHtml = imgs.length
-            ? `<img id="productMainImage" src="${he(imgs[0])}" alt="${he(name)}" fetchpriority="high">`
-            : `<div style="height:260px;display:flex;align-items:center;justify-content:center;font-size:100px;background:var(--bg)">📦</div>`;
-        const galleryThumbs = imgs.length > 1
-            ? `<div class="product-gallery-thumbs" aria-label="${he(_commerceText.product_gallery_label)}">
-                ${imgs.map((url, index) => `<button type="button" class="product-gallery-thumb"
-                    data-product-image="${he(url)}" aria-label="${he(_commerceText.product_image_label.replace('{index}', index + 1))}"
-                    aria-pressed="${index === 0}">
-                    <img src="${he(url)}" alt="" loading="lazy">
-                </button>`).join('')}
-            </div>`
-            : '';
-
-        const discountPct = (cmpP && cmpP > price)
-            ? Math.round((cmpP - price) / cmpP * 100)
-            : null;
-
         el.innerHTML = `
-            <!-- Image -->
-            <div class="product-gallery-frame" style="${imgs.length ? 'aspect-ratio:1;display:grid;place-items:center' : 'height:260px'}">
-                ${thumbHtml}
-            </div>
-            ${galleryThumbs}
+            <div class="product-layout">
+                <div class="product-main-column">
+                    <section class="product-gallery-card">
+                        <div id="productGallery"></div>
+                    </section>
 
-            <div style="padding:18px 16px 8px">
-                <!-- Name -->
-                <h1 style="font-size:20px;font-weight:800;line-height:1.35;margin-bottom:${nameAm ? '4px' : '10px'}">${he(name)}</h1>
-                ${nameAm ? `<p style="font-size:14px;color:var(--text-muted);margin-bottom:10px">${he(nameAm)}</p>` : ''}
+                    <header class="product-intro">
+                        <div class="product-title-row">
+                            <div>
+                                <p class="product-eyebrow">${he(categoryName || _commerceText.product_page_title)}</p>
+                                <h1 class="product-detail-name">${he(name)}</h1>
+                            </div>
+                            <button type="button" class="product-wishlist-toggle product-wishlist-detail"
+                                    id="productWishlistToggle" onclick="toggleProductWishlist()"
+                                    aria-pressed="false">
+                                ${he(_commerceText.product_wishlist_add)}
+                            </button>
+                        </div>
+                        ${_prod.rating > 0 && _prod.reviews_count > 0
+                            ? `<p class="product-rating-summary"><span aria-hidden="true">★</span>
+                                <strong>${Number(_prod.rating).toFixed(1)}</strong>
+                                <span>${he(_commerceText.product_seller_review_count.replace(
+                                    '{count}', Number(_prod.reviews_count),
+                                ))}</span></p>`
+                            : ''}
+                    </header>
 
-                <!-- Price -->
-                <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-                    <span id="productPrice" style="font-size:28px;font-weight:800;color:var(--primary)">ETB ${price.toLocaleString()}</span>
-                    ${cmpP && cmpP > price ? `
-                        <span style="font-size:15px;text-decoration:line-through;color:var(--text-muted)">ETB ${cmpP.toLocaleString()}</span>
-                        <span style="font-size:12px;font-weight:700;background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:999px">-${discountPct}%</span>
+                    <section class="product-specifications" aria-labelledby="productSpecificationsTitle">
+                        <h2 id="productSpecificationsTitle">${he(_commerceText.product_specifications)}</h2>
+                        <table>
+                            <tbody>${specs || `<tr class="product-spec-row"><th scope="row">${he(_commerceText.product_page_title)}</th><td>—</td></tr>`}</tbody>
+                        </table>
+                    </section>
+
+                    ${description ? `
+                        <section class="product-description-card">
+                            <h2>${he(_commerceText.product_description)}</h2>
+                            <p>${he(description)}</p>
+                        </section>
                     ` : ''}
+
+                    <section class="product-similar-section" id="similarProducts" hidden>
+                        <h2>${he(_commerceText.product_similar_title)}</h2>
+                        <div class="product-similar-list" id="similarProductsList"></div>
+                    </section>
+
+                    <section class="product-reviews-section" aria-labelledby="productReviewsTitle">
+                        <h2 id="productReviewsTitle">${he(_commerceText.review_section)}</h2>
+                        <nav class="product-language-nav" aria-label="${he(_commerceText.product_language_label)}">
+                            <a href="/app/product/${_pid}?lang=am" lang="am">አማርኛ</a>
+                            <a href="/app/product/${_pid}?lang=en" lang="en">English</a>
+                            <a href="/app/product/${_pid}?lang=om" lang="om">Afaan Oromoo</a>
+                        </nav>
+                        <div id="productReviewSummary" aria-live="polite"></div>
+                        <div id="productReviewList" aria-live="polite"></div>
+                        <button id="loadMoreReviews" type="button" class="btn-secondary"
+                                hidden onclick="loadMoreProductReviews()">
+                            ${he(_commerceText.review_load_more)}
+                        </button>
+                        <form id="productReviewForm" class="product-review-form">
+                            <h3>${he(_commerceText.review_submit)}</h3>
+                            <fieldset>
+                                <legend>${he(_commerceText.review_rating)}</legend>
+                                <div class="product-review-stars" role="radiogroup">
+                                    ${[1, 2, 3, 4, 5].map(value => `
+                                        <label>
+                                            <input type="radio" name="reviewRating" value="${value}" required>
+                                            <span aria-hidden="true">${'★'.repeat(value)}</span>
+                                            <span class="sr-only">${value}</span>
+                                        </label>`).join('')}
+                                </div>
+                            </fieldset>
+                            <label for="reviewTitle">${he(_commerceText.review_title)}</label>
+                            <input id="reviewTitle" name="title" maxlength="255" autocomplete="off">
+                            <label for="reviewComment">${he(_commerceText.review_comment)}</label>
+                            <textarea id="reviewComment" name="comment" maxlength="2000" rows="4"
+                                      placeholder="${he(_commerceText.review_comment_placeholder)}"></textarea>
+                            <p id="productReviewFormMessage" role="status" aria-live="polite"></p>
+                            <button id="submitProductReview" type="submit" class="btn-primary">
+                                ${he(_commerceText.review_submit)}
+                            </button>
+                        </form>
+                    </section>
+                    <a class="product-back-link" href="/app/?lang=${encodeURIComponent(_pageLanguage)}">
+                        ${he(_commerceText.product_back_to_products)}
+                    </a>
                 </div>
-                ${discountBadges ? `<div class="product-coupon-badges">${discountBadges}</div>` : ''}
-                <button type="button" class="product-wishlist-toggle product-wishlist-detail"
-                        id="productWishlistToggle" onclick="toggleProductWishlist()">
-                    ${he(_commerceText.product_wishlist_add)}
+
+                <aside class="product-purchase-column" aria-label="${he(_commerceText.product_page_title)}">
+                    <section class="product-price-card">
+                        <div class="product-price-labels">
+                            ${negotiable}
+                            ${comparePrice && comparePrice > price
+                                ? `<span class="product-discount-badge">−${discountPercent}%</span>`
+                                : ''}
+                        </div>
+                        <div class="product-price-row">
+                            <strong id="productPrice">${he(productCurrency(price))}</strong>
+                            ${comparePrice && comparePrice > price
+                                ? `<del>${he(productCurrency(comparePrice))}</del>`
+                                : ''}
+                        </div>
+                        ${marketRange}
+                        <div class="product-coupon-badges">${discountBadges}</div>
+                        <span id="productStockBadge" class="badge ${inStock ? 'badge-green' : 'badge-red'}">
+                            ${inStock
+                                ? _commerceText.product_in_stock + (stock < 20
+                                    ? ` ${_commerceText.product_stock_count.replace('{count}', stock)}`
+                                    : '')
+                                : _commerceText.product_out_of_stock}
+                        </span>
+                        ${inStock ? `
+                            <div id="productQuantityControl" class="product-quantity-control">
+                                <span>${he(_commerceText.product_quantity)}</span>
+                                <div>
+                                    <button type="button" class="qty-btn" onclick="changeQty(-1)"
+                                            aria-label="${he(_commerceText.product_quantity_decrease)}">−</button>
+                                    <span id="qtyVal" aria-live="polite">${_qty}</span>
+                                    <button type="button" id="increaseQty" class="qty-btn"
+                                            onclick="changeQty(1)"
+                                            aria-label="${he(_commerceText.product_quantity_increase)}"
+                                            ${stock <= 1 ? 'disabled' : ''}>+</button>
+                                </div>
+                            </div>
+                            <p id="productLineTotal" class="product-line-total">
+                                ${he(_commerceText.product_total.replace(
+                                    '{amount}', (price * _qty).toLocaleString(_pageLanguage),
+                                ))}
+                            </p>
+                        ` : ''}
+                        <button type="button" class="btn-primary product-add-cart" id="addCartBtn"
+                                onclick="doAddToCart()" ${inStock ? '' : 'disabled'}>
+                            ${he(inStock ? _commerceText.product_add_to_cart : _commerceText.product_out_of_stock)}
+                        </button>
+                        <a href="/app/cart?lang=${encodeURIComponent(_pageLanguage)}"
+                           class="btn-primary product-view-cart" id="goCartBtn" hidden>
+                            ${he(_commerceText.product_view_cart)}
+                        </a>
+                        ${phoneHref ? `
+                            <a class="product-contact-link" href="${he(phoneHref)}">
+                                ☎ ${he(_commerceText.product_contact_seller)}
+                            </a>
+                        ` : ''}
+                    </section>
+
+                    <section class="product-seller-card" aria-labelledby="productSellerTitle">
+                        <h2 id="productSellerTitle">${he(_commerceText.product_seller_title)}</h2>
+                        <div class="product-seller-identity">
+                            <span class="product-seller-avatar" aria-hidden="true">${he(
+                                Array.from(sellerName.trim())[0] || 'W',
+                            )}</span>
+                            <div>
+                                <strong>${he(sellerName)}</strong>
+                                ${verifiedBadge}
+                            </div>
+                        </div>
+                        ${sellerRatingMarkup}
+                        ${sellerSince ? `<p class="product-seller-since">${he(sellerSince)}</p>` : ''}
+                        ${location ? `<p class="product-seller-location">⌖ ${he(location)}</p>` : ''}
+                    </section>
+
+                    <section class="product-safety-card" aria-labelledby="productSafetyTitle">
+                        <h2 id="productSafetyTitle">${he(_commerceText.product_market_safety_title)}</h2>
+                        <p>${he(_commerceText.product_market_safety_payment)}</p>
+                        <p>${he(_commerceText.product_market_safety_codes)}</p>
+                    </section>
+                </aside>
+            </div>
+
+            <div class="product-mobile-actionbar" id="productMobileActionbar">
+                <strong id="mobileProductPrice">${he(productCurrency(price))}</strong>
+                <button type="button" class="btn-primary" id="mobileAddCartBtn"
+                        onclick="doAddToCart()" ${inStock ? '' : 'disabled'}>
+                    ${he(inStock ? _commerceText.product_add_to_cart : _commerceText.product_out_of_stock)}
                 </button>
-
-                <!-- Stock badge -->
-                <div style="margin-bottom:18px">
-                    <span id="productStockBadge" class="badge ${inStock ? 'badge-green' : 'badge-red'}">
-                        ${inStock ? _commerceText.product_in_stock + (stock < 20 ? ' ' + _commerceText.product_stock_count.replace('{count}', stock) : '') : _commerceText.product_out_of_stock}
-                    </span>
-                </div>
-
-                <!-- Description -->
-                ${desc ? `<p style="font-size:14px;color:var(--text-muted);line-height:1.75;margin-bottom:20px">${he(desc)}</p>` : ''}
-
-                <!-- Qty control -->
-                ${inStock ? `
-                <div id="productQuantityControl" style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
-                    <span style="font-size:14px;font-weight:600;color:var(--text-muted)">${he(_commerceText.product_quantity)}</span>
-                    <div style="display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:4px">
-                        <button onclick="changeQty(-1)" class="qty-btn">−</button>
-                        <span id="qtyVal" style="font-size:18px;font-weight:700;min-width:28px;text-align:center">1</span>
-                        <button id="increaseQty" onclick="changeQty(1)" class="qty-btn" ${stock <= 1 ? 'disabled' : ''}>+</button>
-                    </div>
-                </div>
-                <p id="productLineTotal" style="margin:-10px 0 18px;font-size:12px;color:var(--text-muted)">
-                    ${he(_commerceText.product_total.replace('{amount}', price.toLocaleString()))}
-                </p>
-                <button onclick="doAddToCart()" class="btn-primary" id="addCartBtn">
-                    ${he(_commerceText.product_add_to_cart)}
-                </button>
-                <a href="/app/cart" class="btn-primary" id="goCartBtn" style="display:none;background:var(--primary-dark);margin-top:10px">
+                <a href="/app/cart?lang=${encodeURIComponent(_pageLanguage)}"
+                   class="btn-primary" id="mobileGoCartBtn" hidden>
                     ${he(_commerceText.product_view_cart)}
                 </a>
-                ` : `
-                <button class="btn-primary" disabled style="opacity:.45;cursor:not-allowed">
-                    ❌ አልቋል
-                </button>
-                `}
             </div>
-
-            <section aria-labelledby="productReviewsTitle" style="padding:20px 16px;border-top:1px solid var(--border)">
-                <h2 id="productReviewsTitle" style="font-size:18px;font-weight:800;margin-bottom:12px">
-                    ${he(_commerceText.review_section)}
-                </h2>
-                <nav aria-label="Language" style="display:flex;gap:12px;margin-bottom:14px">
-                    <a href="/app/product/${_pid}?lang=am" lang="am">አማርኛ</a>
-                    <a href="/app/product/${_pid}?lang=en" lang="en">English</a>
-                    <a href="/app/product/${_pid}?lang=om" lang="om">Afaan Oromoo</a>
-                </nav>
-                <div id="productReviewSummary" aria-live="polite" style="margin-bottom:16px"></div>
-                <div id="productReviewList" aria-live="polite" style="display:grid;gap:12px"></div>
-                <button id="loadMoreReviews" type="button" class="btn-secondary"
-                        style="display:none;margin:14px auto" onclick="loadMoreProductReviews()">
-                    ${he(_commerceText.review_load_more)}
-                </button>
-                <form id="productReviewForm" style="margin-top:22px;padding:16px;border:1px solid var(--border);border-radius:14px">
-                    <h3 style="font-size:16px;font-weight:700;margin-bottom:12px">${he(_commerceText.review_submit)}</h3>
-                    <fieldset style="border:0;padding:0;margin:0 0 12px">
-                        <legend style="font-size:14px;font-weight:600;margin-bottom:6px">${he(_commerceText.review_rating)}</legend>
-                        <div style="display:flex;gap:12px;flex-wrap:wrap" role="radiogroup">
-                            ${[1, 2, 3, 4, 5].map(value => `
-                                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
-                                    <input type="radio" name="reviewRating" value="${value}" required>
-                                    <span aria-hidden="true">${'★'.repeat(value)}</span>
-                                    <span class="sr-only">${value}</span>
-                                </label>`).join('')}
-                        </div>
-                    </fieldset>
-                    <label style="display:block;font-size:14px;font-weight:600;margin-bottom:6px" for="reviewTitle">
-                        ${he(_commerceText.review_title)}
-                    </label>
-                    <input id="reviewTitle" name="title" maxlength="255" autocomplete="off"
-                           style="width:100%;margin-bottom:12px">
-                    <label style="display:block;font-size:14px;font-weight:600;margin-bottom:6px" for="reviewComment">
-                        ${he(_commerceText.review_comment)}
-                    </label>
-                    <textarea id="reviewComment" name="comment" maxlength="2000" rows="4"
-                              placeholder="${he(_commerceText.review_comment_placeholder)}"
-                              style="width:100%;resize:vertical"></textarea>
-                    <p id="productReviewFormMessage" role="status" aria-live="polite" style="margin:10px 0"></p>
-                    <button id="submitProductReview" type="submit" class="btn-primary">
-                        ${he(_commerceText.review_submit)}
-                    </button>
-                </form>
-            </section>
-
-            <!-- Related / back -->
-            <div style="padding:16px 16px 8px;border-top:1px solid var(--border);margin-top:8px">
-                <a href="/app/" style="font-size:13px;color:var(--primary);font-weight:600;text-decoration:none">${he(_commerceText.product_back_to_products)}</a>
-            </div>
+            <dialog id="productLightbox" class="product-lightbox"
+                    aria-label="${he(_commerceText.product_gallery_label)}"></dialog>
         `;
+        el.setAttribute('aria-busy', 'false');
+        renderProductGallery();
+
         const wishlistButton = document.getElementById('productWishlistToggle');
         const isSaved = productWishlist.has(_prod.id);
         wishlistButton.classList.toggle('is-saved', isSaved);
@@ -215,13 +631,17 @@ async function loadProduct() {
             : _commerceText.product_wishlist_add;
         document.getElementById('productReviewForm')
             .addEventListener('submit', submitProductReview);
-        await loadProductReviews();
-    } catch(e) {
+        await Promise.all([loadProductReviews(), loadSimilarProducts()]);
+    } catch (error) {
+        console.error('Product details could not be loaded.', error);
+        el.setAttribute('aria-busy', 'false');
         el.innerHTML = `
-            <div style="text-align:center;padding:60px 16px;color:var(--text-muted)">
-                <div style="font-size:52px;margin-bottom:14px">❌</div>
-                <p style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:8px">${he(_commerceText.product_not_found)}</p>
-                <a href="/app/" class="btn-primary" style="display:inline-block;margin-top:16px;padding:12px 28px;width:auto">${he(_commerceText.product_back_home)}</a>
+            <div class="product-load-error" role="alert">
+                <span aria-hidden="true">❌</span>
+                <p>${he(_commerceText.product_not_found)}</p>
+                <a href="/app/?lang=${encodeURIComponent(_pageLanguage)}" class="btn-primary">
+                    ${he(_commerceText.product_back_home)}
+                </a>
             </div>`;
     }
 }
@@ -251,8 +671,8 @@ async function loadProductReviews(reset = true) {
         const [summaryResponse, reviewsResponse] = await Promise.all([
             summaryRequest,
             fetch(`/api/v1/products/${_pid}/reviews?page=${requestedPage}&page_size=${_reviewPageSize}`, {
-                cache: 'no-store'
-            })
+                cache: 'no-store',
+            }),
         ]);
         if ((summaryResponse && !summaryResponse.ok) || !reviewsResponse.ok) {
             throw new Error('Review data request failed.');
@@ -265,20 +685,21 @@ async function loadProductReviews(reset = true) {
             const average = Number(rating.average_rating || 0);
             const distribution = rating.rating_distribution || {};
             summary.innerHTML = `
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                    <strong style="font-size:22px">${average.toFixed(1)} ★</strong>
+                <div class="product-review-summary">
+                    <strong>${average.toFixed(1)} ★</strong>
                     <span>${he(_commerceText.review_summary)}</span>
-                    <span style="color:var(--text-muted)">(${_reviewTotal} ${he(_commerceText.review_count)})</span>
+                    <span>(${_reviewTotal} ${he(_commerceText.review_count)})</span>
                 </div>
-                <div style="display:grid;gap:4px;margin-top:10px;max-width:340px">
+                <div class="product-review-distribution">
                     ${[5, 4, 3, 2, 1].map(stars => {
                         const count = Number(distribution[stars] || 0);
-                        const percent = _reviewTotal ? Math.max(0, Math.min(100, Math.round(count / _reviewTotal * 100))) : 0;
-                        return `<div style="display:grid;grid-template-columns:30px 1fr 32px;gap:8px;align-items:center;font-size:12px">
+                        const percent = _reviewTotal
+                            ? Math.max(0, Math.min(100, Math.round(count / _reviewTotal * 100)))
+                            : 0;
+                        return `<div>
                             <span>${stars} ★</span>
-                            <span aria-hidden="true"
-                                  style="height:7px;background:var(--border);border-radius:9px;overflow:hidden">
-                                <span style="display:block;width:${percent}%;height:100%;background:var(--primary)"></span>
+                            <span class="product-review-meter" aria-hidden="true">
+                                <span style="width:${percent}%"></span>
                             </span>
                             <span>${count}</span>
                         </div>`;
@@ -288,32 +709,36 @@ async function loadProductReviews(reset = true) {
         if (reset) list.innerHTML = '';
         const reviews = Array.isArray(data.items) ? data.items : [];
         if (!reviews.length && reset) {
-            list.innerHTML = `<p style="color:var(--text-muted)">${he(_commerceText.review_empty)}</p>`;
+            list.innerHTML = `<p class="product-reviews-empty">${he(_commerceText.review_empty)}</p>`;
         } else {
             list.insertAdjacentHTML('beforeend', reviews.map(review => {
                 const reviewComment = _pageLanguage === 'am'
                     ? (review.comment_am || review.comment)
-                    : (review.comment || review.comment_am);
+                    : review.comment;
+                const stars = Math.max(0, Math.min(5, Number(review.rating) || 0));
                 return `
-                <article style="padding:14px;border:1px solid var(--border);border-radius:12px">
-                    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
-                        <strong>${he(review.user_name || _commerceText.review_anonymous)}</strong>
-                        <time style="color:var(--text-muted);font-size:12px">${he(formatReviewDate(review.created_at))}</time>
-                    </div>
-                    <div aria-label="${Number(review.rating)} ${he(_commerceText.review_rating)}"
-                         style="color:#b7791f;margin:6px 0">${'★'.repeat(Math.max(0, Math.min(5, Number(review.rating) || 0)))}${'☆'.repeat(5 - Math.max(0, Math.min(5, Number(review.rating) || 0)))}</div>
-                    ${review.title ? `<h3 style="font-size:15px;font-weight:700;margin:4px 0">${he(review.title)}</h3>` : ''}
-                    ${reviewComment ? `<p style="white-space:pre-wrap;line-height:1.6">${he(reviewComment)}</p>` : ''}
-                    ${review.is_verified_purchase ? `<span class="badge badge-green">${he(_commerceText.review_verified_purchase)}</span>` : ''}
-                </article>`;
+                    <article class="product-review-card">
+                        <div class="product-review-byline">
+                            <strong>${he(review.user_name || _commerceText.review_anonymous)}</strong>
+                            <time>${he(formatReviewDate(review.created_at))}</time>
+                        </div>
+                        <div class="product-review-stars-readonly" aria-label="${Number(review.rating)} ${he(_commerceText.review_rating)}">
+                            ${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}
+                        </div>
+                        ${review.title ? `<h3>${he(review.title)}</h3>` : ''}
+                        ${reviewComment ? `<p>${he(reviewComment)}</p>` : ''}
+                        ${review.is_verified_purchase
+                            ? `<span class="badge badge-green">${he(_commerceText.review_verified_purchase)}</span>`
+                            : ''}
+                    </article>`;
             }).join(''));
         }
-        loadMore.style.display = _reviewPage * _reviewPageSize < _reviewTotal ? 'block' : 'none';
+        loadMore.hidden = _reviewPage * _reviewPageSize >= _reviewTotal;
     } catch (error) {
         console.error('Product reviews could not be loaded.', error);
         if (reset) list.innerHTML = `<p role="status">${he(_commerceText.review_load_error)}</p>`;
         else list.insertAdjacentHTML('beforeend', `<p role="status">${he(_commerceText.review_load_error)}</p>`);
-        loadMore.style.display = reset ? 'none' : 'block';
+        loadMore.hidden = reset;
     }
 }
 
@@ -340,7 +765,7 @@ async function submitProductReview(event) {
         const response = await authenticatedFetch(`/api/v1/products/${_pid}/reviews`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ rating: Number(rating), title: title || null, comment: comment || null })
+            body: JSON.stringify({ rating: Number(rating), title: title || null, comment: comment || null }),
         });
         if (response.status === 401) {
             const loginUrl = `/app/login?lang=${encodeURIComponent(_pageLanguage)}`;
@@ -365,54 +790,6 @@ async function submitProductReview(event) {
     }
 }
 
-function changeQty(delta) {
-    const stock = Number(_prod?.stock_quantity || 0);
-    _qty = Math.min(stock, Math.max(1, _qty + delta));
-    const el = document.getElementById('qtyVal');
-    if (el) el.textContent = _qty;
-    const increase = document.getElementById('increaseQty');
-    if (increase) increase.disabled = _qty >= stock;
-    const lineTotal = document.getElementById('productLineTotal');
-    if (lineTotal) lineTotal.textContent = _commerceText.product_total.replace('{amount}', (Number(_prod.price) * _qty).toLocaleString());
-}
-
-function doAddToCart() {
-    if (!_prod) return;
-    if (_qty > Number(_prod.stock_quantity || 0)) {
-        showToast(_commerceText.product_quantity_exceeds_stock);
-        return;
-    }
-    cart.add({ id: _prod.id, name: _prod.name, price: Number(_prod.price) }, _qty);
-    refreshAllBadges();
-    // Show "go to cart" button
-    const addBtn  = document.getElementById('addCartBtn');
-    const cartBtn = document.getElementById('goCartBtn');
-    if (addBtn)  addBtn.style.display  = 'none';
-    if (cartBtn) cartBtn.style.display = 'block';
-}
-
-function toggleProductWishlist() {
-    if (!_prod) return;
-    const button = document.getElementById('productWishlistToggle');
-    try {
-        const saved = productWishlist.toggle({
-            id: _prod.id,
-            name: _prod.name,
-            price: _prod.price,
-            image: Array.isArray(_prod.images) ? _prod.images[0] || '' : ''
-        });
-        button.classList.toggle('is-saved', saved);
-        button.setAttribute('aria-pressed', String(saved));
-        button.textContent = saved
-            ? _commerceText.product_wishlist_remove
-            : _commerceText.product_wishlist_add;
-        showToast(saved ? _commerceText.product_wishlist_added : _commerceText.product_wishlist_removed);
-    } catch (error) {
-        showToast(_commerceText.product_wishlist_error);
-        console.error('Could not update saved products.', error);
-    }
-}
-
 async function updateProductStock(product) {
     if (!_prod || Number(product.id) !== Number(_prod.id)) return;
     const previousStock = Number(_prod.stock_quantity || 0);
@@ -427,22 +804,29 @@ async function updateProductStock(product) {
     const badge = document.getElementById('productStockBadge');
     const increase = document.getElementById('increaseQty');
     const addButton = document.getElementById('addCartBtn');
+    const mobileButton = document.getElementById('mobileAddCartBtn');
     const quantityControl = document.getElementById('productQuantityControl');
     const price = document.getElementById('productPrice');
-    if (price) price.textContent = `ETB ${_prod.price.toLocaleString()}`;
+    const mobilePrice = document.getElementById('mobileProductPrice');
+    if (price) price.textContent = productCurrency(_prod.price);
+    if (mobilePrice) mobilePrice.textContent = productCurrency(_prod.price);
     if (badge) {
         badge.className = `badge ${stock > 0 ? 'badge-green' : 'badge-red'}`;
         badge.textContent = stock > 0
-            ? `${_commerceText.product_in_stock}${stock < 20 ? ` ${_commerceText.product_stock_count.replace('{count}', stock)}` : ''}`
+            ? `${_commerceText.product_in_stock}${stock < 20
+                ? ` ${_commerceText.product_stock_count.replace('{count}', stock)}`
+                : ''}`
             : _commerceText.product_out_of_stock;
     }
     if (stock <= 0) {
         _qty = 1;
         if (quantityControl) quantityControl.hidden = true;
-        if (addButton) {
-            addButton.disabled = true;
-            addButton.textContent = _commerceText.product_out_of_stock;
-        }
+        [addButton, mobileButton].forEach(button => {
+            if (button) {
+                button.disabled = true;
+                button.textContent = _commerceText.product_out_of_stock;
+            }
+        });
         if (previousStock > 0) showToast(_commerceText.product_stock_depleted);
         return;
     }
@@ -450,35 +834,103 @@ async function updateProductStock(product) {
     const quantity = document.getElementById('qtyVal');
     if (quantity) quantity.textContent = _qty;
     const lineTotal = document.getElementById('productLineTotal');
-    if (lineTotal) lineTotal.textContent = _commerceText.product_total.replace('{amount}', (_prod.price * _qty).toLocaleString());
+    if (lineTotal) {
+        lineTotal.textContent = _commerceText.product_total.replace(
+            '{amount}',
+            (_prod.price * _qty).toLocaleString(_pageLanguage),
+        );
+    }
     if (quantityControl) quantityControl.hidden = false;
     if (increase) increase.disabled = _qty >= stock;
-    if (addButton) {
-        addButton.disabled = false;
-        addButton.textContent = _commerceText.product_add_to_cart;
-    }
+    [addButton, mobileButton].forEach(button => {
+        if (button) {
+            button.disabled = false;
+            button.textContent = _commerceText.product_add_to_cart;
+        }
+    });
 }
 
-document.getElementById('productDetail').addEventListener('click', event => {
-    const couponButton = event.target.closest('[data-product-coupon]');
+const _productDetailRoot = document.getElementById('productDetail');
+_productDetailRoot.addEventListener('click', event => {
+    const target = event.target;
+    const couponButton = target.closest('[data-product-coupon]');
     if (couponButton) {
         sessionStorage.setItem('wolloyewa_coupon_code', couponButton.dataset.productCoupon);
         window.location.assign('/app/checkout');
         return;
     }
-    const button = event.target.closest('[data-product-image]');
-    if (!button) return;
-    const main = document.getElementById('productMainImage');
-    if (main) main.src = button.dataset.productImage;
-    document.querySelectorAll('.product-gallery-thumb').forEach(item => {
-        item.setAttribute('aria-pressed', String(item === button));
-    });
+    const galleryAction = target.closest('[data-gallery-action]');
+    if (galleryAction) {
+        const step = galleryAction.dataset.galleryAction === 'previous' ? -1 : 1;
+        selectProductMedia(_galleryIndex + step);
+        return;
+    }
+    const thumb = target.closest('[data-gallery-index]');
+    if (thumb) {
+        selectProductMedia(Number(thumb.dataset.galleryIndex));
+        return;
+    }
+    if (target.closest('[data-open-lightbox]')) {
+        openProductLightbox(target.closest('[data-open-lightbox]'));
+        return;
+    }
+    if (target.closest('[data-close-lightbox]')) {
+        document.getElementById('productLightbox')?.close();
+        _lightboxTrigger?.focus();
+        return;
+    }
+    const dialog = target.closest('#productLightbox');
+    if (dialog && target === dialog) dialog.close();
 });
+
+_productDetailRoot.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+        const dialog = document.getElementById('productLightbox');
+        if (dialog?.open && event.target.closest('#productLightbox')) {
+            event.preventDefault();
+            dialog.close();
+        }
+        return;
+    }
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    if (event.target.closest('video, input, textarea')) return;
+    const inGallery = event.target.closest('.product-gallery-stage, .product-gallery-thumb, #productLightbox');
+    if (!inGallery) return;
+    event.preventDefault();
+    const step = event.key === 'ArrowLeft' ? -1 : 1;
+    const shouldMoveFocus = event.target.closest('.product-gallery-thumb') !== null;
+    const lightboxDirection = event.target.closest('#productLightbox')
+        ? (step < 0 ? 'previous' : 'next')
+        : '';
+    selectProductMedia(_galleryIndex + step, shouldMoveFocus, lightboxDirection);
+});
+
+_productDetailRoot.addEventListener('touchstart', event => {
+    if (event.target.closest('video')) return;
+    const inGallery = event.target.closest('.product-gallery-stage, #productLightbox');
+    const touch = event.touches[0];
+    _galleryTouchStart = inGallery && touch
+        ? { x: touch.clientX, y: touch.clientY }
+        : null;
+}, { passive: true });
+
+_productDetailRoot.addEventListener('touchend', event => {
+    if (!_galleryTouchStart || event.target.closest('video')) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const deltaX = touch.clientX - _galleryTouchStart.x;
+    const deltaY = touch.clientY - _galleryTouchStart.y;
+    _galleryTouchStart = null;
+    if (Math.abs(deltaX) < 45 || Math.abs(deltaY) > 70 || !_gallerySlides.length) return;
+    selectProductMedia(_galleryIndex + (deltaX < 0 ? 1 : -1));
+}, { passive: true });
 
 window.setInterval(async () => {
     if (document.hidden || !_prod) return;
     try {
-        const response = await fetch(`/app/api/product/${_pid}`, { cache: 'no-store' });
+        const response = await fetch(`/app/api/product/${_pid}?availability_only=true`, {
+            cache: 'no-store',
+        });
         if (response.ok) updateProductStock(await response.json());
     } catch (error) {
         console.warn('Product availability refresh failed', error);

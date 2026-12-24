@@ -334,16 +334,54 @@ async def test_storefront_discovery_copy_renders_in_all_supported_languages(
     assert f'{more} <span aria-hidden="true">\u203a</span>' in home_html
     assert f'<span aria-hidden="true">\uff0b</span> {sell}' in home_html
     assert "|| pageText('All Ethiopia')" in home_html
-    assert "pageText('Category')" in home_html
+    assert "window.localizedCategoryName(category, PAGE_LANGUAGE)" in home_html
     assert f'value="{language}" selected' in home_html
     assert "params.set('lang', PAGE_LANGUAGE)" in home_html
     assert "lang=${encodeURIComponent(PAGE_LANGUAGE)}" in home_html
     assert f'value="{language}" selected' in categories_html
-    assert "pageText('Category')" in categories_html
+    assert "window.localizedCategoryName(category, PAGE_LANGUAGE)" in categories_html
     assert "lang=${encodeURIComponent(PAGE_LANGUAGE)}" in categories_html
     assert f"lang=${{encodeURIComponent('{language}')}}" in home_html
     assert f"lang=${{encodeURIComponent('{language}')}}" in categories_html
     assert categories_response.context["profile_text"]["Category"] == category
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["am", "en", "om"])
+async def test_rendered_category_templates_use_strict_language_fallbacks(language):
+    from bot.web_app.router import (
+        admin_page,
+        categories_page,
+        index_page,
+        vendor_products_page,
+    )
+
+    request = SimpleNamespace(query_params={"lang": language})
+    responses = [
+        await index_page(request),
+        await categories_page(request),
+        await admin_page(request),
+        await vendor_products_page(request),
+    ]
+    rendered = [response.template.render(response.context) for response in responses]
+    helper = rendered[0].split("window.localizedCategoryName =", 1)[1].split(
+        "\n};", 1
+    )[0]
+
+    assert "if (language === 'am') return category?.name_am || category?.name || slug" in helper
+    assert "if (language === 'om') return category?.name_om || category?.name || slug" in helper
+    assert "return category?.name || slug" in helper
+    assert "category?.name_am" not in helper.split("if (language === 'om')", 1)[1]
+    assert "category?.name_om" not in helper.split("if (language === 'am')", 1)[1].split(
+        "if (language === 'om')", 1
+    )[0]
+    assert "category.name, category.name_am, category.name_om, category.slug" in rendered[1]
+    assert "window.localizedCategoryName(category, PAGE_LANGUAGE)" in rendered[0]
+    assert "window.localizedCategoryName(category, PAGE_LANGUAGE)" in rendered[1]
+    assert 'name="name_om"' in rendered[2]
+    assert "window.localizedCategoryName(category, language)" in rendered[2]
+    assert "if (value) payload[field] = value" in rendered[2]
+    assert "window.localizedCategoryName(category))" in rendered[3]
 
 
 @pytest.mark.asyncio
@@ -359,26 +397,48 @@ async def test_non_home_pages_keep_the_category_navigation_control():
 
 
 @pytest.mark.asyncio
-async def test_homepage_video_ads_config_renders_safe_preview_behavior():
+@pytest.mark.parametrize(
+    ("language", "expected_title", "expected_description"),
+    [
+        ("am", "Amharic title", "Amharic description"),
+        ("en", "English title", "English description"),
+        ("om", "Oromo title", "Oromo description"),
+    ],
+)
+async def test_homepage_video_ads_route_localizes_configured_ads(
+    monkeypatch, language, expected_title, expected_description
+):
     from bot.web_app.router import index_page
+    from core.config import settings
 
-    request = SimpleNamespace(query_params={"lang": "am"})
+    monkeypatch.setattr(
+        settings,
+        "HOME_VIDEO_ADS_JSON",
+        json.dumps(
+            [
+                {
+                    "slug": "store-promotion",
+                    "src": "/app/media/store-promo.mp4",
+                    "poster": "/app/static/uploads/store-promo.webp",
+                    "title_en": "English title",
+                    "title_am": "Amharic title",
+                    "title_om": "Oromo title",
+                    "description_en": "English description",
+                    "description_am": "Amharic description",
+                    "description_om": "Oromo description",
+                }
+            ]
+        ),
+    )
+    request = SimpleNamespace(query_params={"lang": language})
     response = await index_page(request)
-    context = {
-        **response.context,
-        "video_ads": [
-            {
-                "src": "/app/static/uploads/store-promo.mp4",
-                "poster": "/app/static/uploads/store-promo.webp",
-                "title": "Store promotion",
-                "title_am": "የሱቅ ማስታወቂያ",
-            }
-        ],
-    }
-    html = response.template.render(context)
+    html = response.template.render(response.context)
 
+    assert response.context["video_ads"][0]["title"] == expected_title
+    assert response.context["video_ads"][0]["description"] == expected_description
     assert "store-promo.mp4" in html
     assert "store-promo.webp" in html
+    assert expected_title in html
     assert "video.muted = true" in html
     assert "video.loop = true" in html
     assert "video.playsInline = true" in html
@@ -387,7 +447,98 @@ async def test_homepage_video_ads_config_renders_safe_preview_behavior():
     assert "player.muted = true" in html
     assert "player.loop = true" in html
     assert "player.playsInline = true" in html
-    assert "window.safeUrl" in html
+    assert "safeHomeVideoUrl" in html
+    assert "IntersectionObserver" in html
+    assert 'id="homeVideoPreviewDescription"' in html
+
+
+@pytest.mark.asyncio
+async def test_homepage_video_ads_empty_configuration_keeps_accessible_empty_state(monkeypatch):
+    from bot.web_app.router import index_page
+    from core.config import settings
+
+    monkeypatch.setattr(settings, "HOME_VIDEO_ADS_JSON", "[]")
+    response = await index_page(SimpleNamespace(query_params={"lang": "en"}))
+    html = response.template.render(response.context)
+
+    assert response.context["video_ads"] == []
+    assert 'id="homeVideoAdsEmpty" role="status"' in html
+    assert "No video ads are available right now." in html
+
+
+@pytest.mark.asyncio
+async def test_homepage_video_ads_filters_unsafe_and_malformed_sources(monkeypatch):
+    from bot.web_app.router import index_page
+    from core.config import settings
+
+    monkeypatch.setattr(
+        settings,
+        "HOME_VIDEO_ADS_JSON",
+        json.dumps(
+            [
+                {"slug": "safe", "src": "/app/media/safe.mp4", "title_en": "Safe video"},
+                {
+                    "slug": "external",
+                    "src": "https://cdn.example.test/video.mp4",
+                    "title_en": "External video",
+                },
+                {"slug": "script", "src": "javascript:alert(1)", "title_en": "Unsafe"},
+                {"slug": "http", "src": "http://example.test/unsafe.mp4"},
+                {"slug": "file", "src": "file:///etc/passwd"},
+                {"slug": "outside", "src": "/uploads/unsafe.mp4"},
+                {"slug": "protocol-relative", "src": "//example.test/unsafe.mp4"},
+                {"slug": "traversal", "src": "/app/media/%2e%2e/private.mp4"},
+                {"slug": "missing-source", "title_en": "Missing source"},
+            ]
+        ),
+    )
+    response = await index_page(SimpleNamespace(query_params={"lang": "en"}))
+
+    assert [ad["slug"] for ad in response.context["video_ads"]] == ["safe", "external"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("language", "expected_titles"),
+    [
+        ("am", ["Amharic only", "English only", "English fallback"]),
+        ("en", ["first-ad", "English only", "English fallback"]),
+        ("om", ["first-ad", "Oromo only", "English fallback"]),
+    ],
+)
+async def test_homepage_video_ads_copy_fallbacks_never_cross_languages(
+    monkeypatch, language, expected_titles
+):
+    from bot.web_app.router import index_page
+    from core.config import settings
+
+    monkeypatch.setattr(
+        settings,
+        "HOME_VIDEO_ADS_JSON",
+        json.dumps(
+            [
+                {
+                    "slug": "first-ad",
+                    "src": "/app/media/first.mp4",
+                    "title_am": "Amharic only",
+                },
+                {
+                    "slug": "second-ad",
+                    "src": "/app/media/second.mp4",
+                    "title_en": "English only",
+                    "title_om": "Oromo only",
+                },
+                {
+                    "slug": "third-ad",
+                    "src": "/app/media/third.mp4",
+                    "title_en": "English fallback",
+                },
+            ]
+        ),
+    )
+    response = await index_page(SimpleNamespace(query_params={"lang": language}))
+
+    assert [ad["title"] for ad in response.context["video_ads"]] == expected_titles
 
 
 @pytest.mark.asyncio
@@ -414,6 +565,144 @@ async def test_product_page_includes_product_id():
 
     assert response.template.name == "product.html"
     assert response.context["product_id"] == 17
+
+
+@pytest.mark.parametrize(
+    ("language", "expected_safety_title"),
+    [
+        ("am", "በደህና ይግዙ"),
+        ("en", "Shop safely"),
+        ("om", "Nageenyaan bitadhaa"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_product_page_renders_accessible_localized_detail_experience(
+    language,
+    expected_safety_title,
+):
+    from bot.web_app.router import product_page
+
+    request = SimpleNamespace(query_params={"lang": language})
+    response = await product_page(request, 17)
+    rendered = response.template.render(response.context)
+
+    assert response.context["commerce_text"]["product_market_safety_title"] == expected_safety_title
+    assert 'id="productDetail"' in rendered
+    assert "safeProductMediaUrl" in rendered
+    assert "productGallery" in rendered
+    assert "productLightbox" in rendered
+    assert "product-seller-card" in rendered
+    assert "product-market-range" in rendered
+    assert "<table>" in rendered
+    assert "product_seller_unrated" in rendered
+    assert "event.key === 'Escape'" in rendered
+    assert 'lang="om"' in rendered
+    assert "product.name_om || product.name" in rendered
+    assert "product.name_am || product.name" in rendered
+
+
+@pytest.mark.asyncio
+async def test_web_product_detail_api_adds_seller_category_and_market_metadata(monkeypatch):
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from bot.web_app import router
+    from core.constants import ProductStatus
+
+    vendor = SimpleNamespace(
+        business_name="Verified Store",
+        is_approved=True,
+        created_at=datetime(2022, 5, 1),
+        business_phone="+251911222333",
+        region="Amhara",
+        city="Bahir Dar",
+        subcity="Kebele 01",
+    )
+    category = SimpleNamespace(
+        id=4,
+        name="Electronics",
+        name_am="ኤሌክትሮኒክስ",
+        name_om="Elektirooniksii",
+        slug="electronics",
+    )
+    product = SimpleNamespace(
+        id=17,
+        status=ProductStatus.ACTIVE,
+        vendor_id=8,
+        vendor=vendor,
+        category_id=4,
+        category_rel=category,
+        price=1200,
+        stock_quantity=5,
+        extra_data={"is_negotiable": True},
+        to_dict=lambda: {
+            "id": 17,
+            "vendor_id": 8,
+            "category_id": 4,
+            "price": 1200,
+            "stock_quantity": 5,
+            "extra_data": {"is_negotiable": True},
+        },
+    )
+
+    class ProductServiceStub:
+        def __init__(self, _db):
+            pass
+
+        async def get_product(self, _product_id):
+            return product
+
+    review_result = Mock()
+    review_result.one.return_value = (4.5, 6)
+    market_result = Mock()
+    market_result.one.return_value = (3, 900, 1800)
+    db = Mock()
+    db.execute = AsyncMock(side_effect=[review_result, market_result])
+    monkeypatch.setattr(router, "ProductService", ProductServiceStub)
+
+    payload = await router.get_product(17, db=db)
+
+    assert payload["id"] == 17
+    assert payload["vendor_name"] == "Verified Store"
+    assert payload["vendor_rating"] == 4.5
+    assert payload["vendor_reviews_count"] == 6
+    assert payload["vendor_is_verified"] is True
+    assert payload["vendor_since"] == "2022-05-01T00:00:00"
+    assert payload["vendor_region"] == "Amhara"
+    assert payload["vendor_city"] == "Bahir Dar"
+    assert payload["vendor_district"] == "Kebele 01"
+    assert payload["category_name_am"] == "ኤሌክትሮኒክስ"
+    assert payload["category_name_om"] == "Elektirooniksii"
+    assert payload["market_price_min"] == 900
+    assert payload["market_price_max"] == 1800
+    assert payload["is_negotiable"] is True
+
+
+@pytest.mark.asyncio
+async def test_web_product_availability_refresh_uses_compact_response():
+    from types import SimpleNamespace
+
+    from bot.web_app.router import get_product
+    from core.constants import ProductStatus
+
+    product = SimpleNamespace(
+        id=17,
+        status=ProductStatus.ACTIVE,
+        price=1250,
+        stock_quantity=3,
+    )
+
+    class ProductServiceStub:
+        def __init__(self, _db):
+            pass
+
+        async def get_product(self, _product_id):
+            return product
+
+    with patch("bot.web_app.router.ProductService", ProductServiceStub):
+        payload = await get_product(17, availability_only=True, db=Mock())
+
+    assert payload == {"id": 17, "price": 1250.0, "stock_quantity": 3}
 
 
 @pytest.mark.asyncio
@@ -1106,6 +1395,7 @@ async def test_authenticated_profile_image_upload_saves_private_normalized_file(
     tmp_path,
     monkeypatch,
 ):
+    import os
     from io import BytesIO
     from types import SimpleNamespace
 
@@ -1146,6 +1436,11 @@ async def test_authenticated_profile_image_upload_saves_private_normalized_file(
     assert user.profile_picture.startswith("local-profile-image:")
     image_path = router._profile_image_path(user.profile_picture)
     assert image_path is not None and image_path.is_file()
+    if os.name != "nt":
+        import stat
+
+        assert stat.S_IMODE(image_path.stat().st_mode) == 0o600
+        assert stat.S_IMODE(image_path.parent.stat().st_mode) == 0o700
     with Image.open(image_path) as saved_image:
         assert saved_image.format == "WEBP"
         assert saved_image.size == (40, 28)
@@ -1341,6 +1636,7 @@ async def test_vendor_product_upload_creates_pending_product_with_saved_image(
     tmp_path,
     monkeypatch,
 ):
+    import os
     from io import BytesIO
     from types import SimpleNamespace
 
@@ -1390,6 +1686,10 @@ async def test_vendor_product_upload_creates_pending_product_with_saved_image(
     assert response.id == 14
     saved_file = tmp_path / "static" / "uploads" / product_data.images[0].rsplit("/", 1)[-1]
     assert saved_file.exists()
+    if os.name != "nt":
+        import stat
+
+        assert stat.S_IMODE(saved_file.stat().st_mode) == 0o644
 
 
 @pytest.mark.asyncio
@@ -1461,6 +1761,7 @@ async def test_web_categories_returns_nested_tree_with_active_product_counts():
         id=1,
         name="Home",
         name_am="ቤት",
+        name_om="OM_ROOT",
         slug="home",
         parent_id=None,
         description=None,
@@ -1473,7 +1774,8 @@ async def test_web_categories_returns_nested_tree_with_active_product_counts():
     child = SimpleNamespace(
         id=2,
         name="Kitchen",
-        name_am="ወጥ ቤት",
+        name_am="AM_CHILD",
+        name_om="OM_CHILD",
         slug="kitchen",
         parent_id=1,
         description=None,
@@ -1487,6 +1789,7 @@ async def test_web_categories_returns_nested_tree_with_active_product_counts():
         id=3,
         name="Cookware",
         name_am=None,
+        name_om=None,
         slug="cookware",
         parent_id=2,
         description=None,
@@ -1505,11 +1808,14 @@ async def test_web_categories_returns_nested_tree_with_active_product_counts():
 
     assert len(categories) == 1
     assert categories[0]["id"] == 1
+    assert categories[0]["name_om"] == "OM_ROOT"
     assert categories[0]["product_count"] == 5
     assert categories[0]["direct_product_count"] == 2
     assert categories[0]["children"][0]["id"] == 2
+    assert categories[0]["children"][0]["name_om"] == "OM_CHILD"
     assert categories[0]["children"][0]["product_count"] == 3
     assert categories[0]["children"][0]["children"][0]["name_am"] == ""
+    assert categories[0]["children"][0]["children"][0]["name_om"] == ""
     assert categories[0]["children"][0]["children"][0]["product_count"] == 0
 
 

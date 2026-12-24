@@ -540,7 +540,11 @@ class CategoryService:
         """Update a category."""
         category = await self.get_category(category_id)
 
-        update_data = data.dict(exclude_unset=True)
+        update_data = data.model_dump(exclude_unset=True)
+        for translation_field in ("name_am", "name_om"):
+            translation = update_data.get(translation_field)
+            if translation is None or not translation.strip():
+                update_data.pop(translation_field, None)
         non_nullable_fields = {"name", "display_order", "is_active", "is_featured"}
         if any(
             field in update_data and update_data[field] is None
@@ -548,7 +552,7 @@ class CategoryService:
         ):
             raise ValidationError("Required category fields cannot be set to null")
         if update_data.get("slug") is None:
-            update_data.pop("slug")
+            update_data.pop("slug", None)
         if data.name and data.name != category.name and "slug" not in update_data:
             base_slug = slugify(data.name)
             slug = base_slug

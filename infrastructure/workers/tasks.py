@@ -624,9 +624,10 @@ def generate_report_task(
 
     try:
         async def generate() -> dict[str, Any]:
+            from datetime import timedelta
+
             from apps.analytics.services import SalesAnalyticsService
             from infrastructure.database.session import get_db_session
-            from datetime import timedelta
 
             end = datetime.fromisoformat(end_date) if end_date else datetime.utcnow()
             start = datetime.fromisoformat(start_date) if start_date else end - timedelta(days=1)

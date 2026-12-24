@@ -10,8 +10,8 @@ from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST
 
 from core.config import settings
-from core.monitoring.metrics import get_metrics as render_prometheus_metrics
 from core.monitoring.health_checks import health_checker
+from core.monitoring.metrics import get_metrics as render_prometheus_metrics
 
 router = APIRouter(tags=["health"])
 

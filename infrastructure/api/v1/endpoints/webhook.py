@@ -183,7 +183,6 @@ async def generic_webhook(
 async def process_chapa_webhook(payload: dict[str, Any]) -> None:
     """Process Chapa webhook in background."""
     from infrastructure.database.session import get_db_session
-    from infrastructure.payments.payment_verifier import verify_and_update_order_payment
 
     event = payload.get("event")
     data = payload.get("data", {})
@@ -199,7 +198,6 @@ async def process_chapa_webhook(payload: dict[str, Any]) -> None:
 async def process_telebirr_webhook(payload: dict[str, Any]) -> None:
     """Process Telebirr webhook in background."""
     from infrastructure.database.session import get_db_session
-    from infrastructure.payments.payment_verifier import verify_and_update_order_payment
 
     trade_status = payload.get("tradeStatus")
 
@@ -214,7 +212,6 @@ async def process_telebirr_webhook(payload: dict[str, Any]) -> None:
 async def process_cbe_birr_webhook(payload: dict[str, Any]) -> None:
     """Process CBE Birr webhook in background."""
     from infrastructure.database.session import get_db_session
-    from infrastructure.payments.payment_verifier import verify_and_update_order_payment
 
     transaction_status = payload.get("transactionStatus")
 

@@ -24,6 +24,7 @@ x-common-app-env: &common-app-env
   DEV_SKIP_MIDDLEWARES: ${DEV_SKIP_MIDDLEWARES:-False}
   RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-True}
   WEB_APP_URL: ${WEB_APP_URL:-}
+  HOME_VIDEO_ADS_JSON: ${HOME_VIDEO_ADS_JSON:-[]}
   TELEGRAM_WEBHOOK_URL: ${TELEGRAM_WEBHOOK_URL:-}
   CHAPA_SECRET_KEY: ${CHAPA_SECRET_KEY:-}
   CHAPA_WEBHOOK_SECRET: ${CHAPA_WEBHOOK_SECRET:-}
@@ -104,21 +105,23 @@ services:
     restart: unless-stopped
     environment:
       <<: *common-app-env
-      PORT: ${PORT:-8080}
+      PORT: "8080"
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
       LOG_FILE_PATH: /tmp/bot_errors.log
     user: "${APP_UID:-1001}:${APP_GID:-1001}"
     ports:
-      - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
+      - "127.0.0.1:${APP_HOST_PORT:-${PORT:-8080}}:8080"
     volumes:
       - ./media:/app/media
+      - product_uploads:/app/bot/web_app/static/uploads
+      - profile_uploads:/app/bot/web_app/private_uploads/profile_images
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:${PORT:-8080}/live"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/live"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -293,8 +296,10 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ${NGINX_CONFIG:-./devops/nginx/nginx.conf}:/etc/nginx/nginx.conf:ro
+      - ./devops/nginx/ssl:/etc/nginx/ssl:ro
       - ./bot/web_app/static:/var/www/static:ro
       - ./media:/var/www/media:ro
     depends_on:
@@ -381,6 +386,10 @@ volumes:
   prometheus_data:
     driver: local
   grafana_data:
+    driver: local
+  product_uploads:
+    driver: local
+  profile_uploads:
     driver: local
 
 # ============================

@@ -16,11 +16,29 @@ NC='\033[0m' # No Color
 API_URL=${API_URL:-"http://localhost:8000"}
 HEALTH_ENDPOINT="${API_URL}/health"
 TIMEOUT=10
-LOG_FILE="/var/log/wolloyewa/healthcheck.log"
+LOG_DIR=${HEALTHCHECK_LOG_DIR:-"/var/log/wolloyewa"}
+if mkdir -p "$LOG_DIR" 2>/dev/null && [ -w "$LOG_DIR" ]; then
+    LOG_FILE="$LOG_DIR/healthcheck.log"
+else
+    LOG_DIR=${TMPDIR:-"/tmp"}
+    if [ ! -w "$LOG_DIR" ]; then
+        LOG_DIR="/tmp"
+    fi
+    if [ -w "$LOG_DIR" ]; then
+        LOG_FILE="$LOG_DIR/wolloyewa-healthcheck.log"
+    else
+        LOG_FILE=""
+    fi
+fi
 
 # Log function
 log() {
-    echo -e "${2}[$(date '+%Y-%m-%d %H:%M:%S')] $1${NC}" | tee -a ${LOG_FILE}
+    local timestamp
+    timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    printf '%b[%s] %s%b\n' "$2" "$timestamp" "$1" "$NC"
+    if [ -n "$LOG_FILE" ] && ! printf '[%s] %s\n' "$timestamp" "$1" >> "$LOG_FILE" 2>/dev/null; then
+        LOG_FILE=""
+    fi
 }
 
 # Check API health

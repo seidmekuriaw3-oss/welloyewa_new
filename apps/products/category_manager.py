@@ -64,6 +64,7 @@ class CategoryManager:
             "id": category.id,
             "name": category.name,
             "name_am": category.name_am,
+            "name_om": category.name_om,
             "slug": category.slug,
             "description": category.description,
             "image_url": category.image_url,
