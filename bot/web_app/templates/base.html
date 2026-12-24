@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_favicon.svg">
     <link rel="apple-touch-icon" href="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_app_icon.svg">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="/app/static/css/style.css?v=marketplace-discovery-1">
+    <link rel="stylesheet" href="/app/static/css/style.css?v=marketplace-discovery-5">
     <link rel="stylesheet" href="/app/static/css/nav.css?v=dashboard-redesign">
     {% block head %}{% endblock %}
 <style>
@@ -143,6 +143,13 @@
                        autocomplete="off" spellcheck="false">
                 <div class="search-dropdown" id="searchDropdown"></div>
             </div>
+            {% if page == 'home' %}
+            <button type="button" class="location-open-button" id="openLocationPicker"
+                    aria-haspopup="dialog" aria-controls="locationPicker">
+                <span aria-hidden="true">📍</span>
+                <span id="activeLocationLabel">{{ profile_text.get('All Ethiopia', 'All Ethiopia') }}</span>
+            </button>
+            {% endif %}
             <button type="button" class="search-clear-btn" id="clearGlobalSearch"
                     aria-label="{{ profile_text.get('Clear search', 'Clear search') }}"
                     title="{{ profile_text.get('Clear search', 'Clear search') }}"
@@ -168,12 +175,9 @@
                     {{ profile_text.get('Categories', 'Categories') }}
                 </a>
                 <button type="button" class="nav-category-toggle" id="navCategoryToggle"
-                        aria-label="{{ profile_text.get('Browse subcategories', 'Browse subcategories') }}"
-                        aria-expanded="false" aria-controls="categoryMegaMenu">⌄</button>
-                <div class="category-mega-menu" id="categoryMegaMenu" hidden>
-                    <div class="category-mega-primary" id="categoryMegaPrimary"></div>
-                    <div class="category-mega-secondary" id="categoryMegaSecondary" aria-live="polite"></div>
-                </div>
+                        aria-label="{{ profile_text.get('Browse categories', 'ምድቦችን ያስሱ' if page_language|default('am') == 'am' else 'Browse categories') }}"
+                        aria-haspopup="dialog" aria-controls="categoryBrowser"
+                        onclick="window.openCategoryBrowser()">⌄</button>
             </div>
             <a href="/app/profile?lang={{ page_language|default('am') }}" class="nav-primary-link {% if page == 'profile' %}active{% endif %}"
                title="{{ profile_text.get('Profile', 'Profile') }}" data-tooltip="{{ profile_text.get('Profile', 'Profile') }}"
@@ -217,6 +221,26 @@
         </button>
     </div>
 </nav>
+
+<dialog class="category-browser" id="categoryBrowser" aria-labelledby="categoryBrowserTitle">
+    <div class="category-browser-panel">
+        <header class="category-browser-header">
+            <button type="button" class="category-browser-back" id="categoryBrowserBack" hidden>
+                <span aria-hidden="true">‹</span>
+                <span>{{ profile_text.get('Back', 'Back') }}</span>
+            </button>
+            <h2 id="categoryBrowserTitle">{{ profile_text.get('All categories', 'All categories') }}</h2>
+            <button type="button" class="category-browser-close" id="categoryBrowserClose"
+                    aria-label="{{ profile_text.get('Close', 'Close') }}">×</button>
+        </header>
+        <label class="category-browser-search">
+            <span aria-hidden="true">⌕</span>
+            <input type="search" id="categoryBrowserSearch" autocomplete="off"
+                   placeholder="{{ profile_text.get('Search categories', 'Search categories') }}">
+        </label>
+        <div class="category-browser-items" id="categoryBrowserItems" aria-live="polite"></div>
+    </div>
+</dialog>
 
 {% if page in ['home', 'categories', 'product', 'cart', 'checkout'] %}
 <section id="storeAnnouncement" class="store-announcement" aria-live="polite" hidden></section>
@@ -291,7 +315,7 @@
     </a>
 </nav>
 
-<script src="/app/static/js/app.js?v=dashboard-redesign"></script>
+<script src="/app/static/js/app.js?v=brand-scan-1"></script>
 
 <script>
 const sharedProfileText = {{ profile_text | tojson }};
@@ -381,21 +405,251 @@ document.addEventListener('DOMContentLoaded', () => {
     observer.observe(document.getElementById('app'), { childList: true, subtree: true });
 });
 
+let storeCategoryTreePromise = null;
+
+async function loadStoreCategoryTree() {
+    if (!storeCategoryTreePromise) {
+        storeCategoryTreePromise = fetch('/app/api/categories', { cache: 'no-store' })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .then(categories => {
+                if (!Array.isArray(categories)) throw new Error('Invalid category response');
+                return categories;
+            })
+            .catch(error => {
+                storeCategoryTreePromise = null;
+                throw error;
+            });
+    }
+    return storeCategoryTreePromise;
+}
+
+function initCategoryBrowser() {
+    const dialog = document.getElementById('categoryBrowser');
+    const back = document.getElementById('categoryBrowserBack');
+    const close = document.getElementById('categoryBrowserClose');
+    const title = document.getElementById('categoryBrowserTitle');
+    const search = document.getElementById('categoryBrowserSearch');
+    const items = document.getElementById('categoryBrowserItems');
+    if (!dialog || !back || !close || !title || !search || !items) return;
+
+    const path = [];
+    const language = '{{ page_language|default("am") }}';
+    const categoryName = category => language === 'am'
+        ? (category.name_am || category.name || category.slug || 'ምድብ')
+        : (category.name || category.name_am || category.slug || 'Category');
+    const categoryHref = category =>
+        `/app/?${new URLSearchParams({ category: String(category.id), lang: language }).toString()}#productsSection`;
+    const productCount = category => {
+        const count = Number(category.product_count);
+        return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+    };
+    const flatten = (categories, ancestors = []) => categories.flatMap(category => {
+        const nextAncestors = [...ancestors, categoryName(category)];
+        return [
+            { category, breadcrumb: ancestors.join(' › ') },
+            ...flatten(Array.isArray(category.children) ? category.children : [], nextAncestors),
+        ];
+    });
+    const appendCount = (row, category) => {
+        const count = document.createElement('span');
+        count.className = `category-browser-count${productCount(category) === 0 ? ' is-zero' : ''}`;
+        count.textContent = productCount(category).toLocaleString();
+        row.append(count);
+    };
+    const focusCategory = categoryId => {
+        const selector = categoryId === undefined
+            ? '.category-browser-row a'
+            : `.category-browser-disclose[data-category-id="${categoryId}"]`;
+        (items.querySelector(selector) || back).focus();
+    };
+    const render = async (focusCategoryId = undefined, startCategoryId = undefined) => {
+        let categories;
+        try {
+            categories = await loadStoreCategoryTree();
+        } catch (error) {
+            console.warn('Could not load categories for browsing.', error);
+            items.textContent = '{{ profile_text.get("Could not load categories", "Could not load categories") }}';
+            return;
+        }
+
+        if (startCategoryId !== undefined) {
+            path.splice(0, path.length, ...findCategoryPath(categories, startCategoryId));
+        }
+        items.replaceChildren();
+        const query = search.value.trim().toLocaleLowerCase();
+        back.hidden = path.length === 0 || Boolean(query);
+        title.textContent = query
+            ? '{{ profile_text.get("Search categories", "Search categories") }}'
+            : (path.length ? categoryName(path[path.length - 1]) : '{{ profile_text.get("All categories", "All categories") }}');
+        const visible = query
+            ? flatten(categories).filter(({ category }) => [
+                category.name, category.name_am, category.slug,
+            ].some(value => String(value || '').toLocaleLowerCase().includes(query)))
+            : (path.length
+                ? (Array.isArray(path[path.length - 1].children) ? path[path.length - 1].children : [])
+                : categories);
+
+        if (!visible.length) {
+            items.textContent = '{{ profile_text.get("No matching categories", "No matching categories") }}';
+            return;
+        }
+
+        if (query) {
+            visible.forEach(({ category, breadcrumb }) => {
+                const children = Array.isArray(category.children) ? category.children : [];
+                const row = document.createElement('div');
+                row.className = 'category-browser-row';
+                const link = document.createElement('a');
+                link.className = 'category-browser-item';
+                link.href = categoryHref(category);
+                const label = document.createElement('span');
+                label.className = 'category-browser-label';
+                label.textContent = categoryName(category);
+                link.append(label);
+                appendCount(link, category);
+                if (breadcrumb) {
+                    const context = document.createElement('span');
+                    context.className = 'category-browser-context';
+                    context.textContent = breadcrumb;
+                    link.append(context);
+                }
+                row.append(link);
+                if (children.length) {
+                    const disclose = document.createElement('button');
+                    disclose.type = 'button';
+                    disclose.className = 'category-browser-disclose';
+                    disclose.dataset.categoryId = String(category.id);
+                    disclose.setAttribute('aria-controls', 'categoryBrowserItems');
+                    disclose.setAttribute('aria-expanded', 'false');
+                    disclose.setAttribute(
+                        'aria-label',
+                        `{{ profile_text.get("Show subcategories for", "የንዑስ ምድቦችን ያሳይ" if page_language|default("am") == "am" else "Show subcategories for") }} ${categoryName(category)}`
+                    );
+                    disclose.textContent = '›';
+                    disclose.addEventListener('click', async () => {
+                        path.splice(0, path.length, ...findCategoryPath(categories, category.id));
+                        search.value = '';
+                        await render();
+                        focusCategory();
+                    });
+                    row.append(disclose);
+                }
+                items.append(row);
+            });
+            return;
+        }
+
+        visible.forEach(category => {
+            const children = Array.isArray(category.children) ? category.children : [];
+            const row = document.createElement('div');
+            row.className = 'category-browser-row';
+            const link = document.createElement('a');
+            link.className = 'category-browser-item';
+            link.href = categoryHref(category);
+            const label = document.createElement('span');
+            label.className = 'category-browser-label';
+            label.textContent = categoryName(category);
+            link.append(label);
+            appendCount(link, category);
+            row.append(link);
+            if (children.length) {
+                const disclose = document.createElement('button');
+                disclose.type = 'button';
+                disclose.className = 'category-browser-disclose';
+                disclose.dataset.categoryId = String(category.id);
+                disclose.setAttribute('aria-controls', 'categoryBrowserItems');
+                disclose.setAttribute('aria-expanded', 'false');
+                disclose.setAttribute(
+                    'aria-label',
+                    `{{ profile_text.get("Show subcategories for", "የንዑስ ምድቦችን ያሳይ" if page_language|default("am") == "am" else "Show subcategories for") }} ${categoryName(category)}`
+                );
+                disclose.textContent = '›';
+                disclose.addEventListener('click', async () => {
+                    path.push(category);
+                    await render();
+                    focusCategory();
+                });
+                row.append(disclose);
+            }
+            items.append(row);
+        });
+        if (focusCategoryId !== undefined) focusCategory(focusCategoryId);
+    };
+
+    back.addEventListener('click', () => {
+        const previousCategory = path.pop();
+        render(previousCategory ? Number(previousCategory.id) : undefined);
+    });
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+        document.querySelectorAll('.category-card-disclose, .category-card-full-disclose').forEach(button => {
+            button.setAttribute('aria-expanded', 'false');
+        });
+    });
+    search.addEventListener('input', () => {
+        path.splice(0);
+        render();
+    });
+    const findCategoryPath = (categories, categoryId, ancestors = []) => {
+        for (const category of categories) {
+            const pathToCategory = [...ancestors, category];
+            if (Number(category.id) === Number(categoryId)) return pathToCategory;
+            const nestedPath = findCategoryPath(
+                Array.isArray(category.children) ? category.children : [],
+                categoryId,
+                pathToCategory
+            );
+            if (nestedPath.length) return nestedPath;
+        }
+        return [];
+    };
+    window.openCategoryBrowser = async (query = '', categoryId = null) => {
+        if (window.closeHomeCategoryPreview) window.closeHomeCategoryPreview();
+        path.splice(0);
+        search.value = query;
+        if (!dialog.open) dialog.showModal();
+        await render(undefined, categoryId === null ? undefined : categoryId);
+        if (query) search.focus();
+        else focusCategory();
+        document.querySelectorAll('.category-card-disclose, .category-card-full-disclose').forEach(button => {
+            button.setAttribute(
+                'aria-expanded',
+                String(categoryId !== null && button.dataset.categoryId === String(categoryId))
+            );
+        });
+    };
+}
+initCategoryBrowser();
+
 async function initCategoryMegaMenu() {
     const wrapper = document.getElementById('navCategoryMenu');
     const toggle = document.getElementById('navCategoryToggle');
     const menu = document.getElementById('categoryMegaMenu');
     const primary = document.getElementById('categoryMegaPrimary');
     const secondary = document.getElementById('categoryMegaSecondary');
-    if (!wrapper || !toggle || !menu || !primary || !secondary) return;
+    const tertiary = document.getElementById('categoryMegaTertiary');
+    if (!wrapper || !toggle || !menu || !primary || !secondary || !tertiary) return;
 
+    let closeTimer = null;
+    let menuPinned = false;
     const closeMenu = () => {
+        clearTimeout(closeTimer);
+        menuPinned = false;
         wrapper.classList.remove('is-open');
         toggle.setAttribute('aria-expanded', 'false');
     };
     const openMenu = () => {
+        clearTimeout(closeTimer);
         wrapper.classList.add('is-open');
         toggle.setAttribute('aria-expanded', 'true');
+    };
+    const scheduleClose = () => {
+        if (menuPinned) return;
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(closeMenu, 150);
     };
     const categoryHref = category => {
         const params = new URLSearchParams({
@@ -405,59 +659,148 @@ async function initCategoryMegaMenu() {
         return `/app/?${params.toString()}#productsSection`;
     };
     try {
-        const response = await fetch('/app/api/categories', { cache: 'no-store' });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const categories = await response.json();
+        const categories = await loadStoreCategoryTree();
         if (!Array.isArray(categories) || !categories.length) return;
 
         const nameFor = category => '{{ page_language|default("am") }}' === 'am'
-            ? (category.name_am || category.name || '')
-            : (category.name || category.name_am || '');
-        const showChildren = category => {
-            secondary.replaceChildren();
-            primary.querySelectorAll('.category-mega-parent').forEach(button => {
-                button.classList.toggle('is-active', button.dataset.categoryId === String(category.id));
+                ? (category.name_am || category.name || category.slug || 'ምድብ')
+                : (category.name || category.name_am || category.slug || 'Category');
+        const appendCount = (element, category) => {
+            const count = Number(category.product_count);
+            const badge = document.createElement('span');
+            const safeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+            badge.className = `category-mega-count${safeCount === 0 ? ' is-zero' : ''}`;
+            badge.textContent = safeCount.toLocaleString();
+            element.append(badge);
+        };
+        const showLeaves = category => {
+            tertiary.replaceChildren();
+            secondary.querySelectorAll('.category-mega-child-toggle').forEach(button => {
+                button.setAttribute('aria-expanded', String(button.dataset.categoryId === String(category.id)));
             });
             const heading = document.createElement('a');
             heading.className = 'category-mega-heading';
             heading.href = categoryHref(category);
             heading.textContent = nameFor(category);
+            tertiary.append(heading);
+            const children = Array.isArray(category.children) ? category.children : [];
+            if (!children.length) {
+                const empty = document.createElement('p');
+                empty.className = 'category-mega-empty';
+                empty.textContent = '{{ profile_text.get("No subcategories", "ምንም ንዑስ ምድቦች የሉም" if page_language|default("am") == "am" else "No subcategories") }}';
+                tertiary.append(empty);
+                return;
+            }
+            children.forEach(leaf => {
+                const link = document.createElement('a');
+                link.className = 'category-mega-leaf';
+                link.href = categoryHref(leaf);
+                link.textContent = nameFor(leaf);
+                appendCount(link, leaf);
+                tertiary.append(link);
+            });
+        };
+        const showChildren = category => {
+            secondary.replaceChildren();
+            tertiary.replaceChildren();
+            primary.querySelectorAll('.category-mega-parent').forEach(button => {
+                button.classList.toggle('is-active', button.dataset.categoryId === String(category.id));
+            });
+            primary.querySelectorAll('.category-mega-parent-toggle').forEach(button => {
+                button.setAttribute('aria-expanded', String(button.dataset.categoryId === String(category.id)));
+            });
+            const heading = document.createElement('a');
+            heading.className = 'category-mega-heading';
+            heading.href = categoryHref(category);
+            heading.textContent = nameFor(category);
+            appendCount(heading, category);
             secondary.append(heading);
             const children = Array.isArray(category.children) ? category.children : [];
             if (!children.length) {
                 const empty = document.createElement('p');
                 empty.className = 'category-mega-empty';
-                empty.textContent = '{{ profile_text.get("No subcategories", "No subcategories") }}';
+                empty.textContent = '{{ profile_text.get("No subcategories", "ምንም ንዑስ ምድቦች የሉም" if page_language|default("am") == "am" else "No subcategories") }}';
                 secondary.append(empty);
                 return;
             }
             children.forEach(child => {
+                const row = document.createElement('div');
+                row.className = 'category-mega-child-row';
                 const link = document.createElement('a');
                 link.className = 'category-mega-child';
                 link.href = categoryHref(child);
                 link.textContent = nameFor(child);
-                secondary.append(link);
+                appendCount(link, child);
+                row.append(link);
+                if (Array.isArray(child.children) && child.children.length) {
+                    const childToggle = document.createElement('button');
+                    childToggle.type = 'button';
+                    childToggle.className = 'category-mega-child-toggle';
+                    childToggle.textContent = '›';
+                    childToggle.setAttribute(
+                        'aria-label',
+                        `{{ profile_text.get("Show subcategories for", "የንዑስ ምድቦችን ያሳይ" if page_language|default("am") == "am" else "Show subcategories for") }} ${nameFor(child)}`
+                    );
+                    childToggle.setAttribute('aria-expanded', 'false');
+                    childToggle.dataset.categoryId = String(child.id);
+                    childToggle.addEventListener('mouseenter', () => showLeaves(child));
+                    childToggle.addEventListener('focus', () => showLeaves(child));
+                    childToggle.addEventListener('click', () => showLeaves(child));
+                    row.append(childToggle);
+                }
+                secondary.append(row);
             });
         };
         categories.forEach((category, index) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'category-mega-parent';
-            button.dataset.categoryId = String(category.id);
-            button.textContent = nameFor(category);
-            button.addEventListener('mouseenter', () => showChildren(category));
-            button.addEventListener('focus', () => showChildren(category));
-            button.addEventListener('click', () => showChildren(category));
-            primary.append(button);
+            const row = document.createElement('div');
+            row.className = 'category-mega-parent-row';
+            const link = document.createElement('a');
+            link.className = 'category-mega-parent';
+            link.href = categoryHref(category);
+            link.dataset.categoryId = String(category.id);
+            const label = document.createElement('span');
+            label.className = 'category-mega-label';
+            label.textContent = nameFor(category);
+            link.append(label);
+            appendCount(link, category);
+            link.addEventListener('mouseenter', () => showChildren(category));
+            link.addEventListener('focus', () => showChildren(category));
+            row.append(link);
+            if (Array.isArray(category.children) && category.children.length) {
+                const disclose = document.createElement('button');
+                disclose.type = 'button';
+                disclose.className = 'category-mega-parent-toggle';
+                disclose.dataset.categoryId = String(category.id);
+                disclose.setAttribute('aria-controls', 'categoryMegaSecondary');
+                disclose.setAttribute('aria-expanded', 'false');
+                disclose.setAttribute(
+                    'aria-label',
+                    `{{ profile_text.get("Show subcategories for", "የንዑስ ምድቦችን ያሳይ" if page_language|default("am") == "am" else "Show subcategories for") }} ${nameFor(category)}`
+                );
+                disclose.textContent = '›';
+                disclose.addEventListener('mouseenter', () => showChildren(category));
+                disclose.addEventListener('focus', () => showChildren(category));
+                disclose.addEventListener('click', () => showChildren(category));
+                row.append(disclose);
+            }
+            primary.append(row);
             if (index === 0) showChildren(category);
         });
         menu.hidden = false;
         toggle.addEventListener('click', () => {
-            if (wrapper.classList.contains('is-open')) closeMenu();
-            else openMenu();
+            if (menuPinned) closeMenu();
+            else {
+                menuPinned = true;
+                openMenu();
+            }
         });
         wrapper.addEventListener('mouseenter', openMenu);
-        wrapper.addEventListener('mouseleave', closeMenu);
+        wrapper.addEventListener('mouseleave', scheduleClose);
+        menu.addEventListener('mouseenter', openMenu);
+        menu.addEventListener('mouseleave', scheduleClose);
+        document.addEventListener('click', event => {
+            if (menuPinned && !wrapper.contains(event.target)) closeMenu();
+        });
         wrapper.addEventListener('focusout', event => {
             if (!wrapper.contains(event.relatedTarget)) closeMenu();
         });
@@ -734,10 +1077,19 @@ const _sdrop = {
 function onGlobalSearch(val) {
     clearTimeout(_sdrop.timer);
     const q = val.trim();
-    if (!q) { _sdrop.close(); return; }
+    if (!q) {
+        _sdrop.close();
+        window.setBrandScanActive?.(false);
+        return;
+    }
+    window.setBrandScanActive?.(true);
     _sdrop.timer = setTimeout(async () => {
-        const items = await _sdrop.fetch(q);
-        _sdrop.render(items, q);
+        try {
+            const items = await _sdrop.fetch(q);
+            _sdrop.render(items, q);
+        } finally {
+            if (_sdrop.input?.value.trim() === q) window.setBrandScanActive?.(false);
+        }
     }, 280);
 }
 

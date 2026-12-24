@@ -393,8 +393,14 @@ function safeUrl(url) {
   } catch { return ''; }
 }
 
+function setBrandScanActive(active) {
+  const logo = document.querySelector('.nav-logo');
+  if (logo) logo.classList.toggle('is-scan-active', Boolean(active));
+}
+
 window.he = he;
 window.safeUrl = safeUrl;
+window.setBrandScanActive = setBrandScanActive;
 
 // Category emoji map
 const categoryEmoji = {

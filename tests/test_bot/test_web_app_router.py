@@ -180,6 +180,101 @@ async def test_page_routes_render_expected_templates(function_name, template_nam
 
 
 @pytest.mark.asyncio
+async def test_amharic_homepage_renders_compact_category_browse_controls():
+    from bot.web_app.router import index_page
+
+    request = SimpleNamespace(query_params={"lang": "am"})
+    response = await index_page(request)
+    html = response.template.render(response.context)
+
+    assert response.context["page_language"] == "am"
+    assert 'id="globalSearch"' in html
+    assert 'id="openLocationPicker"' in html
+    assert 'aria-controls="locationPicker"' in html
+    assert html.index('id="globalSearch"') < html.index('id="openLocationPicker"') < html.index('id="productsSection"')
+    assert html.count('id="openLocationPicker"') == 1
+    assert 'id="locationPicker"' in html
+    assert 'aria-controls="categoryBrowser"' in html
+    assert 'onclick="window.openCategoryBrowser()"' in html
+    assert 'id="categoryMegaMenu"' not in html
+    assert 'id="categoryBrowser"' in html
+    assert 'id="categoryBrowserBack"' in html
+    assert 'id="categoryBrowserSearch"' in html
+    assert 'id="homeCategoryPreview"' in html
+    assert 'id="homeCategoryPreviewLeaves"' in html
+    assert 'class="home-hero-brand"' in html
+    assert 'class="hero-art-mark"' not in html
+    assert 'class="home-video-ads"' in html
+    assert 'id="homeVideoAdsTrack"' in html
+    assert 'id="homeVideoAdsEmpty"' in html
+    assert "በአሁኑ ጊዜ ምንም የቪዲዮ ማስታወቂያ የለም።" in html
+    assert 'id="homeVideoPreview"' in html
+    assert 'controls muted loop playsinline' in html
+    assert 'poster="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_website_header.svg"' in html
+    assert "window.setBrandScanActive?.(true)" in html
+    assert "category-browser-disclose" in html
+    assert "category-card-disclose" in html
+    assert "category-card-select" in html
+    assert "'(hover: hover) and (pointer: fine)'" in html
+    assert "event.pointerType !== 'mouse'" in html
+    assert "const openDelay = 110;" in html
+    assert "const closeDelay = 220;" in html
+    assert "focusin" in html
+    assert "is-single-level" in html
+    assert r"\u1270\u1328\u121b\u122a \u1295\u12d1\u1235 \u121d\u12f5\u1266\u127d\u1295 \u1208\u121b\u12e8\u1275" in html
+    assert 'class="home-category-more"' in html
+    assert 'class="nav-sell-link"' in html
+    assert "ሁሉም ምድቦች" in html
+    assert "\u203a" in html
+    assert "\ufffd" not in html
+
+
+@pytest.mark.asyncio
+async def test_homepage_video_ads_config_renders_safe_preview_behavior():
+    from bot.web_app.router import index_page
+
+    request = SimpleNamespace(query_params={"lang": "am"})
+    response = await index_page(request)
+    context = {
+        **response.context,
+        "video_ads": [
+            {
+                "src": "/app/static/uploads/store-promo.mp4",
+                "poster": "/app/static/uploads/store-promo.webp",
+                "title": "Store promotion",
+                "title_am": "የሱቅ ማስታወቂያ",
+            }
+        ],
+    }
+    html = response.template.render(context)
+
+    assert "store-promo.mp4" in html
+    assert "store-promo.webp" in html
+    assert "video.muted = true" in html
+    assert "video.loop = true" in html
+    assert "video.playsInline = true" in html
+    assert "player.muted = true" in html
+    assert "player.loop = true" in html
+    assert "player.playsInline = true" in html
+    assert "window.safeUrl" in html
+
+
+@pytest.mark.asyncio
+async def test_categories_page_exposes_searchable_all_category_browser():
+    from bot.web_app.router import categories_page
+
+    request = SimpleNamespace(query_params={"lang": "am"})
+    response = await categories_page(request)
+    html = response.template.render(response.context)
+
+    assert 'id="categorySearch"' in html
+    assert 'class="category-browse-trigger"' in html
+    assert 'id="categoryBrowserSearch"' in html
+    assert 'id="categoryBrowserBack"' in html
+    assert "category-card-full-disclose" in html
+
+
+@pytest.mark.asyncio
 async def test_product_page_includes_product_id():
     from bot.web_app.router import product_page
 
@@ -1257,8 +1352,21 @@ async def test_web_categories_returns_nested_tree_with_active_product_counts():
         is_featured=False,
         display_order=2,
     )
+    leaf = SimpleNamespace(
+        id=3,
+        name="Cookware",
+        name_am=None,
+        slug="cookware",
+        parent_id=2,
+        description=None,
+        description_am=None,
+        icon_url=None,
+        image_url=None,
+        is_featured=False,
+        display_order=3,
+    )
     query_result = Mock()
-    query_result.all.return_value = [(root, 2), (child, 3)]
+    query_result.all.return_value = [(root, 2), (child, 3), (leaf, None)]
     db = Mock()
     db.execute = AsyncMock(return_value=query_result)
 
@@ -1270,6 +1378,8 @@ async def test_web_categories_returns_nested_tree_with_active_product_counts():
     assert categories[0]["direct_product_count"] == 2
     assert categories[0]["children"][0]["id"] == 2
     assert categories[0]["children"][0]["product_count"] == 3
+    assert categories[0]["children"][0]["children"][0]["name_am"] == ""
+    assert categories[0]["children"][0]["children"][0]["product_count"] == 0
 
 
 @pytest.mark.asyncio

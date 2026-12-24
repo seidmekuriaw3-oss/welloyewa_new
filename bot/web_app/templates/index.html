@@ -13,27 +13,75 @@
                 <a class="home-hero-secondary" href="/app/categories?lang={{ page_language|default('am') }}">{{ profile_text.get('ምድቦችን ይመልከቱ', 'Explore categories') }}</a>
             </div>
         </div>
-        <div class="home-hero-art" aria-hidden="true">
-            <span class="hero-orbit hero-orbit-one"></span>
-            <span class="hero-orbit hero-orbit-two"></span>
-            <span class="hero-art-mark">ወ</span>
-            <span class="hero-art-dot hero-art-dot-one"></span>
-            <span class="hero-art-dot hero-art-dot-two"></span>
+        <div class="home-hero-art">
+            <span class="hero-orbit hero-orbit-one" aria-hidden="true"></span>
+            <span class="hero-orbit hero-orbit-two" aria-hidden="true"></span>
+            <div class="home-hero-brand" role="img"
+                 aria-label="{{ profile_text.get('Wolloyewa Store', 'Wolloyewa Store') }}">
+                <img src="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_website_header.svg"
+                     alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
+                <span class="home-hero-brand-fallback" hidden aria-hidden="true">ወ</span>
+            </div>
+            <span class="hero-art-dot hero-art-dot-one" aria-hidden="true"></span>
+            <span class="hero-art-dot hero-art-dot-two" aria-hidden="true"></span>
         </div>
     </section>
 
-    <section class="section home-section home-categories" aria-labelledby="homeCategoriesTitle">
-        <div class="section-heading">
+    <section class="home-video-ads" aria-labelledby="homeVideoAdsTitle">
+        <div class="home-video-ads-heading">
             <div>
-                <p class="section-kicker">01 · {{ profile_text.get('Shop', 'Shop') }}</p>
-                <h2 class="section-title" id="homeCategoriesTitle">{{ profile_text.get('ምድቦችን ያስሱ', 'Explore categories') }}</h2>
+                <p class="section-kicker">{{ profile_text.get('Featured', 'Featured') }}</p>
+                <h2 id="homeVideoAdsTitle">{{ profile_text.get('Video ads', 'የቪዲዮ ማስታወቂያዎች' if page_language|default('am') == 'am' else 'Video ads') }}</h2>
             </div>
-            <a class="section-link" href="/app/categories?lang={{ page_language|default('am') }}">{{ profile_text.get('ሁሉንም ምድቦች →', 'All categories →') }}</a>
+            <div class="home-video-ads-controls" id="homeVideoAdsControls" hidden>
+                <button type="button" id="homeVideoAdsPrevious"
+                        aria-label="{{ profile_text.get('Previous video', 'ያለፈው ቪዲዮ' if page_language|default('am') == 'am' else 'Previous video') }}">‹</button>
+                <button type="button" id="homeVideoAdsNext"
+                        aria-label="{{ profile_text.get('Next video', 'ቀጣዩ ቪዲዮ' if page_language|default('am') == 'am' else 'Next video') }}">›</button>
+            </div>
         </div>
-        <div class="category-grid" id="homeCatGrid" aria-live="polite">
-            <div class="home-grid-message" role="status">{{ profile_text.get('ምድቦች በመጫን ላይ…', 'Loading categories…') }}</div>
-        </div>
+        <div class="home-video-ads-track" id="homeVideoAdsTrack"
+             aria-label="{{ profile_text.get('Video ads', 'የቪዲዮ ማስታወቂያዎች' if page_language|default('am') == 'am' else 'Video ads') }}"
+             hidden></div>
+        <p class="home-video-ads-empty" id="homeVideoAdsEmpty" role="status">
+            {{ profile_text.get('No video ads are available right now.', 'በአሁኑ ጊዜ ምንም የቪዲዮ ማስታወቂያ የለም።' if page_language|default('am') == 'am' else 'No video ads are available right now.') }}
+        </p>
     </section>
+    <dialog class="home-video-preview" id="homeVideoPreview" aria-labelledby="homeVideoPreviewTitle">
+        <div class="home-video-preview-panel">
+            <div class="home-video-preview-heading">
+                <h2 id="homeVideoPreviewTitle">{{ profile_text.get('Video preview', 'የቪዲዮ ቅድመ እይታ' if page_language|default('am') == 'am' else 'Video preview') }}</h2>
+                <button type="button" id="homeVideoPreviewClose"
+                        aria-label="{{ profile_text.get('Close video', 'ቪዲዮን ዝጋ' if page_language|default('am') == 'am' else 'Close video') }}">×</button>
+            </div>
+            <video class="home-video-preview-player" id="homeVideoPreviewPlayer" controls muted loop playsinline
+                   preload="metadata" poster="/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_website_header.svg"
+                   aria-label="{{ profile_text.get('Video preview', 'የቪዲዮ ቅድመ እይታ' if page_language|default('am') == 'am' else 'Video preview') }}"></video>
+            <p class="home-video-preview-status" id="homeVideoPreviewStatus" role="status" hidden></p>
+        </div>
+    </dialog>
+
+    <div class="home-discovery-layout">
+        <aside class="section home-section home-categories" aria-labelledby="homeCategoriesTitle">
+            <div class="section-heading">
+                <div>
+                    <p class="section-kicker">{{ profile_text.get('Shop', 'Shop') }}</p>
+                    <h2 class="section-title" id="homeCategoriesTitle">{{ profile_text.get('Explore categories', 'Explore categories') }}</h2>
+                </div>
+                <a class="section-link home-category-all-link" href="/app/categories?lang={{ page_language|default('am') }}">{{ profile_text.get('All categories', 'All categories') }}</a>
+            </div>
+            <div class="category-grid" id="homeCatGrid" aria-live="polite">
+                <div class="home-grid-message" role="status">{{ profile_text.get('ምድቦች በመጫን ላይ…', 'Loading categories…') }}</div>
+            </div>
+            <button type="button" class="home-category-more" onclick="window.openCategoryBrowser()">
+                {{ profile_text.get('More / All categories', 'More / All categories') }} <span aria-hidden="true">›</span>
+            </button>
+        </aside>
+        <div class="home-category-preview" id="homeCategoryPreview" hidden role="region"
+             aria-label="{{ profile_text.get('Category subcategories', 'የምድብ ንዑስ ምድቦች' if page_language|default('am') == 'am' else 'Category subcategories') }}">
+            <div class="home-category-preview-level" id="homeCategoryPreviewChildren"></div>
+            <div class="home-category-preview-level" id="homeCategoryPreviewLeaves" aria-live="polite"></div>
+        </div>
 
     <section class="section home-section home-products" id="productsSection" aria-labelledby="productsSectionTitle">
         <div class="section-heading">
@@ -42,10 +90,6 @@
                 <h2 class="section-title" id="productsSectionTitle">{{ profile_text.get('ሁሉም ምርቶች', 'All products') }}</h2>
             </div>
             <div class="discovery-controls">
-                <button type="button" class="location-open-button" id="openLocationPicker">
-                    <span aria-hidden="true">📍</span>
-                    <span id="activeLocationLabel">{{ profile_text.get('All Ethiopia', 'All Ethiopia') }}</span>
-                </button>
                 <div class="product-view-toggle" role="group" aria-label="{{ profile_text.get('Product layout', 'Product layout') }}">
                     <button type="button" data-product-layout="grid" aria-pressed="true"
                             aria-label="{{ profile_text.get('Grid view', 'Grid view') }}" title="{{ profile_text.get('Grid view', 'Grid view') }}">▦</button>
@@ -101,6 +145,7 @@
             </button>
         </div>
     </section>
+    </div>
 </main>
 
 {% endblock %}
@@ -113,7 +158,15 @@ const CAT_ICONS = {
     sports: '⚽', toys: '🧸', automotive: '🚗', agriculture: '🌾',
 };
 const PAGE_LANGUAGE = {{ page_language | tojson }};
+const HOME_VIDEO_ADS = {{ video_ads|default([], true)|tojson }};
 const pageText = value => window.localizeWebAppText ? window.localizeWebAppText(value) : value;
+const HOME_VIDEO_AD_COPY = {
+    empty: {{ profile_text.get('No video ads are available right now.', 'በአሁኑ ጊዜ ምንም የቪዲዮ ማስታወቂያ የለም።' if page_language|default('am') == 'am' else 'No video ads are available right now.')|tojson }},
+    watch: {{ profile_text.get('Watch video', 'ቪዲዮ ይመልከቱ' if page_language|default('am') == 'am' else 'Watch video')|tojson }},
+    unavailable: {{ profile_text.get('Video unavailable', 'ቪዲዮው አልተገኘም።' if page_language|default('am') == 'am' else 'Video unavailable')|tojson }},
+    playbackError: {{ profile_text.get('This video could not be played.', 'ይህን ቪዲዮ ማጫወት አልተቻለም።' if page_language|default('am') == 'am' else 'This video could not be played.')|tojson }},
+};
+const HOME_VIDEO_POSTER_FALLBACK = '/app/static/images/welloyewa_brand_assets/svg/welloyewa_logo_website_header.svg';
 const PAGE_SIZE = 20;
 const urlParams = new URLSearchParams(window.location.search);
 const initialQuery = (urlParams.get('q') || '').trim();
@@ -288,6 +341,7 @@ function addCard(id, name, price) {
 async function loadHomeProds(append = false) {
     if (append && (!hasMoreProducts || loadingMoreProducts)) return;
 
+    window.setBrandScanActive?.(true);
     const requestId = ++productRequestId;
     const page = append ? displayedPage + 1 : 1;
     const grid = document.getElementById('productsGrid');
@@ -349,6 +403,7 @@ async function loadHomeProds(append = false) {
             loadMoreButton.disabled = false;
             loadMoreButton.textContent = pageText('Load more products');
             if (append) loadMoreWrap.hidden = !hasMoreProducts;
+            window.setBrandScanActive?.(false);
         }
     }
 }
@@ -365,26 +420,404 @@ function filterByCat(catId) {
     clearTimeout(productSearchTimer);
     clearTimeout(_sdrop.timer);
     _sdrop.close();
+    if (window.closeHomeCategoryPreview) window.closeHomeCategoryPreview();
     syncBrowseUrl();
     document.querySelectorAll('#homeCatGrid .category-card').forEach(card => {
         const cardId = card.dataset.categoryId === '' ? null : Number(card.dataset.categoryId);
+        const selectButton = card.querySelector('.category-card-select') || card;
         card.classList.toggle('active', cardId === activeCatId);
-        card.setAttribute('aria-pressed', String(cardId === activeCatId));
+        selectButton.setAttribute('aria-pressed', String(cardId === activeCatId));
     });
     updateProductsTitle();
     loadHomeProds();
+}
+
+let closeHomeCategoryPreview = () => {};
+window.closeHomeCategoryPreview = () => closeHomeCategoryPreview();
+
+function initHomeCategoryPreview(grid, categories) {
+    const preview = document.getElementById('homeCategoryPreview');
+    const childrenPane = document.getElementById('homeCategoryPreviewChildren');
+    const leavesPane = document.getElementById('homeCategoryPreviewLeaves');
+    if (!preview || !childrenPane || !leavesPane) return;
+
+    const categoriesById = new Map(categories.map(category => [String(category.id), category]));
+    const hoverMedia = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const openDelay = 110;
+    const closeDelay = 220;
+    let openTimer = null;
+    let closeTimer = null;
+    let activeRoot = null;
+    let activeRootCard = null;
+    let keyboardNavigation = false;
+
+    const isDesktop = () => window.innerWidth >= 1000;
+    const canHover = event => (
+        isDesktop() && hoverMedia.matches && event.pointerType === 'mouse'
+    );
+    const clearOpenTimer = () => {
+        clearTimeout(openTimer);
+        openTimer = null;
+    };
+    const clearCloseTimer = () => {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+    };
+    const positionPreview = () => {
+        if (!activeRootCard || preview.hidden) return;
+        const anchor = activeRootCard.getBoundingClientRect();
+        const panel = preview.getBoundingClientRect();
+        const edge = 12;
+        const gap = 9;
+        const right = anchor.right + gap;
+        const left = right + panel.width <= window.innerWidth - edge
+            ? right
+            : Math.max(edge, anchor.left - panel.width - gap);
+        const top = Math.max(edge, Math.min(anchor.top, window.innerHeight - panel.height - edge));
+        preview.style.left = `${left}px`;
+        preview.style.top = `${top}px`;
+    };
+    const categoryName = category => PAGE_LANGUAGE === 'am'
+        ? (category.name_am || category.name || category.slug || 'ምድብ')
+        : (category.name || category.name_am || category.slug || 'Category');
+    const categoryHref = category => {
+        const params = new URLSearchParams({
+            category: String(category.id),
+            lang: PAGE_LANGUAGE,
+        });
+        return `/app/?${params.toString()}#productsSection`;
+    };
+    const appendCount = (row, category) => {
+        const count = Number(category.product_count);
+        const safeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+        const badge = document.createElement('span');
+        badge.className = `category-card-count${safeCount === 0 ? ' is-zero' : ''}`;
+        badge.textContent = safeCount.toLocaleString();
+        row.append(badge);
+    };
+    const makePreviewRow = category => {
+        const row = document.createElement('div');
+        row.className = 'home-category-preview-row';
+        row.dataset.categoryId = String(category.id);
+        const link = document.createElement('a');
+        link.className = 'home-category-preview-link';
+        link.href = categoryHref(category);
+        link.textContent = categoryName(category);
+        appendCount(link, category);
+        row.append(link);
+
+        const children = Array.isArray(category.children) ? category.children : [];
+        if (children.length) {
+            const disclose = document.createElement('button');
+            disclose.type = 'button';
+            disclose.className = 'home-category-preview-disclose';
+            disclose.setAttribute('aria-controls', 'homeCategoryPreviewLeaves');
+            disclose.setAttribute('aria-expanded', 'false');
+            disclose.setAttribute(
+                'aria-label',
+                `{{ profile_text.get("Show subcategories for", "የንዑስ ምድቦችን ያሳይ" if page_language|default("am") == "am" else "Show subcategories for") }} ${categoryName(category)}`
+            );
+            disclose.textContent = '›';
+            disclose.addEventListener('click', () => {
+                if (window.openCategoryBrowser) window.openCategoryBrowser('', category.id);
+            });
+            row.append(disclose);
+        }
+        return row;
+    };
+    const showLeaves = category => {
+        leavesPane.replaceChildren();
+        const children = Array.isArray(category.children) ? category.children : [];
+        if (!children.length) {
+            preview.classList.add('is-single-level');
+            leavesPane.hidden = true;
+            childrenPane.querySelectorAll('.home-category-preview-row').forEach(row => {
+                const toggle = row.querySelector('.home-category-preview-disclose');
+                if (toggle) {
+                    toggle.setAttribute('aria-expanded', 'false');
+                }
+            });
+            positionPreview();
+            return;
+        }
+        preview.classList.remove('is-single-level');
+        leavesPane.hidden = false;
+        const heading = document.createElement('a');
+        heading.className = 'home-category-preview-heading';
+        heading.href = categoryHref(category);
+        heading.textContent = categoryName(category);
+        leavesPane.append(heading);
+        children.forEach(child => leavesPane.append(makePreviewRow(child)));
+        childrenPane.querySelectorAll('.home-category-preview-row').forEach(row => {
+            const toggle = row.querySelector('.home-category-preview-disclose');
+            if (toggle) {
+                toggle.setAttribute('aria-expanded', String(row.dataset.categoryId === String(category.id)));
+            }
+        });
+        positionPreview();
+    };
+    const showPreview = (category, categoryCard) => {
+        clearOpenTimer();
+        clearCloseTimer();
+        if (activeRoot === category && !preview.hidden) return;
+        activeRoot = category;
+        activeRootCard = categoryCard;
+        childrenPane.replaceChildren();
+        leavesPane.replaceChildren();
+        preview.classList.remove('is-single-level');
+        leavesPane.hidden = false;
+
+        const heading = document.createElement('a');
+        heading.className = 'home-category-preview-heading';
+        heading.href = categoryHref(category);
+        heading.textContent = categoryName(category);
+        childrenPane.append(heading);
+        const prompt = document.createElement('p');
+        prompt.className = 'home-category-preview-empty';
+        prompt.textContent = {{ profile_text.get(
+            'Hover a subcategory to view its children',
+            'ተጨማሪ ንዑስ ምድቦችን ለማየት በምድቡ ላይ ያንዣብቡ'
+            if page_language|default('am') == 'am'
+            else 'Hover a subcategory to view its children'
+        ) | tojson }};
+        leavesPane.append(prompt);
+        const children = Array.isArray(category.children) ? category.children : [];
+        children.forEach(child => {
+            const row = makePreviewRow(child);
+            row.addEventListener('pointerenter', event => {
+                if (canHover(event)) showLeaves(child);
+            });
+            row.addEventListener('focusin', () => {
+                if (keyboardNavigation && isDesktop()) showLeaves(child);
+            });
+            childrenPane.append(row);
+        });
+
+        preview.hidden = false;
+        positionPreview();
+        preview.classList.add('is-open');
+    };
+    const closePreview = () => {
+        clearOpenTimer();
+        clearCloseTimer();
+        preview.hidden = true;
+        preview.classList.remove('is-open');
+        preview.style.removeProperty('left');
+        preview.style.removeProperty('top');
+        activeRoot = null;
+        activeRootCard = null;
+    };
+    const scheduleClose = () => {
+        clearOpenTimer();
+        clearCloseTimer();
+        closeTimer = setTimeout(closePreview, closeDelay);
+    };
+    const scheduleOpen = (category, categoryCard, delay = openDelay) => {
+        clearCloseTimer();
+        clearOpenTimer();
+        openTimer = setTimeout(() => showPreview(category, categoryCard), delay);
+    };
+    const closeIfFocusLeaves = event => {
+        const next = event.relatedTarget;
+        if (!grid.contains(next) && !preview.contains(next)) scheduleClose();
+    };
+
+    categories.forEach(category => {
+        const categoryCard = grid.querySelector(
+            `.category-card[data-category-id="${Number(category.id)}"]`
+        );
+        if (!categoryCard || !Array.isArray(category.children) || !category.children.length) return;
+        categoryCard.addEventListener('pointerenter', event => {
+            if (canHover(event)) scheduleOpen(category, categoryCard);
+        });
+        categoryCard.addEventListener('pointerleave', event => {
+            if (canHover(event)) scheduleClose();
+        });
+        categoryCard.addEventListener('focusout', closeIfFocusLeaves);
+    });
+
+    preview.addEventListener('pointerenter', event => {
+        if (canHover(event)) clearCloseTimer();
+    });
+    preview.addEventListener('pointerleave', event => {
+        if (canHover(event)) scheduleClose();
+    });
+    preview.addEventListener('focusin', () => clearCloseTimer());
+    preview.addEventListener('focusout', closeIfFocusLeaves);
+    grid.addEventListener('pointerleave', event => {
+        if (canHover(event)) scheduleClose();
+    });
+    grid.addEventListener('focusout', closeIfFocusLeaves);
+    grid.addEventListener('focusin', event => {
+        if (!keyboardNavigation || !isDesktop()) return;
+        const categoryCard = event.target.closest('.category-card[data-category-id]');
+        const category = categoryCard && categoriesById.get(categoryCard.dataset.categoryId);
+        if (category && Array.isArray(category.children) && category.children.length) {
+            scheduleOpen(category, categoryCard, 0);
+        } else {
+            scheduleClose();
+        }
+    });
+    document.addEventListener('keydown', () => {
+        keyboardNavigation = true;
+    }, true);
+    document.addEventListener('pointerdown', event => {
+        keyboardNavigation = false;
+        if (event.pointerType !== 'mouse') closePreview();
+    }, true);
+    window.addEventListener('resize', () => {
+        if (!isDesktop()) closePreview();
+        else positionPreview();
+    });
+
+    closeHomeCategoryPreview = closePreview;
 }
 
 function onGlobalSearch(value) {
     clearTimeout(_sdrop.timer);
     _sdrop.close();
     currentSearch = value.trim();
+    window.setBrandScanActive?.(Boolean(currentSearch));
     clearTimeout(productSearchTimer);
     productSearchTimer = setTimeout(() => {
         syncBrowseUrl();
         updateProductsTitle();
         loadHomeProds();
     }, 250);
+}
+
+function initHomeVideoAds() {
+    const track = document.getElementById('homeVideoAdsTrack');
+    const empty = document.getElementById('homeVideoAdsEmpty');
+    const controls = document.getElementById('homeVideoAdsControls');
+    const previous = document.getElementById('homeVideoAdsPrevious');
+    const next = document.getElementById('homeVideoAdsNext');
+    const dialog = document.getElementById('homeVideoPreview');
+    const player = document.getElementById('homeVideoPreviewPlayer');
+    const previewTitle = document.getElementById('homeVideoPreviewTitle');
+    const previewStatus = document.getElementById('homeVideoPreviewStatus');
+    const close = document.getElementById('homeVideoPreviewClose');
+    if (!track || !empty || !controls || !previous || !next || !dialog || !player || !previewTitle || !previewStatus || !close) return;
+
+    const safeUrl = window.safeUrl;
+    const posterFallback = typeof safeUrl === 'function'
+        ? safeUrl(HOME_VIDEO_POSTER_FALLBACK)
+        : '';
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const ads = (Array.isArray(HOME_VIDEO_ADS) ? HOME_VIDEO_ADS : [])
+        .filter(ad => ad && typeof ad === 'object')
+        .map(ad => {
+            const rawSource = typeof ad.src === 'string'
+                ? ad.src
+                : typeof ad.video_url === 'string' ? ad.video_url : '';
+            const source = typeof safeUrl === 'function' ? safeUrl(rawSource) : '';
+            if (!source) return null;
+            const candidates = PAGE_LANGUAGE === 'am'
+                ? [ad.title_am, ad.title]
+                : [ad.title, ad.title_am];
+            const title = candidates.find(value => typeof value === 'string' && value.trim())?.trim()
+                || HOME_VIDEO_AD_COPY.watch;
+            const poster = typeof ad.poster === 'string' && typeof safeUrl === 'function'
+                ? safeUrl(ad.poster) || posterFallback
+                : posterFallback;
+            return { source, poster, title };
+        })
+        .filter(Boolean);
+
+    const showUnavailable = message => {
+        previewStatus.textContent = message;
+        previewStatus.hidden = false;
+    };
+    const openPreview = ad => {
+        previewTitle.textContent = ad.title;
+        previewStatus.hidden = true;
+        player.pause();
+        player.src = ad.source;
+        player.poster = ad.poster;
+        player.muted = true;
+        player.loop = true;
+        player.playsInline = true;
+        player.load();
+        if (!dialog.open) dialog.showModal();
+        const playback = player.play();
+        if (playback && typeof playback.catch === 'function') {
+            playback.catch(error => {
+                console.warn('Could not play the selected video ad.', error);
+                showUnavailable(HOME_VIDEO_AD_COPY.playbackError);
+            });
+        }
+    };
+
+    if (!ads.length) {
+        empty.textContent = HOME_VIDEO_AD_COPY.empty;
+        return;
+    }
+
+    empty.hidden = true;
+    track.hidden = false;
+    controls.hidden = ads.length < 2;
+    ads.forEach(ad => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'home-video-ad';
+        card.setAttribute('aria-label', `${HOME_VIDEO_AD_COPY.watch}: ${ad.title}`);
+
+        const media = document.createElement('span');
+        media.className = 'home-video-ad-media';
+        const video = document.createElement('video');
+        video.className = 'home-video-ad-player';
+        video.muted = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.setAttribute('muted', '');
+        video.setAttribute('loop', '');
+        video.setAttribute('playsinline', '');
+        video.preload = reduceMotion.matches ? 'none' : 'metadata';
+        video.autoplay = !reduceMotion.matches;
+        video.poster = ad.poster;
+        video.src = ad.source;
+        video.setAttribute('aria-hidden', 'true');
+
+        const unavailable = document.createElement('span');
+        unavailable.className = 'home-video-ad-unavailable';
+        unavailable.textContent = HOME_VIDEO_AD_COPY.unavailable;
+        unavailable.hidden = true;
+        video.addEventListener('error', () => {
+            video.pause();
+            unavailable.hidden = false;
+        });
+
+        const play = document.createElement('span');
+        play.className = 'home-video-ad-play';
+        play.textContent = '▶';
+        play.setAttribute('aria-hidden', 'true');
+        media.append(video, unavailable, play);
+        const title = document.createElement('span');
+        title.className = 'home-video-ad-title';
+        title.textContent = ad.title;
+        card.append(media, title);
+        card.addEventListener('click', () => openPreview(ad));
+        track.append(card);
+    });
+
+    player.addEventListener('error', () => showUnavailable(HOME_VIDEO_AD_COPY.unavailable));
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
+    });
+    const scrollTrack = direction => {
+        track.scrollBy({
+            left: direction * Math.max(track.clientWidth * .8, 220),
+            behavior: reduceMotion.matches ? 'auto' : 'smooth',
+        });
+    };
+    previous.addEventListener('click', () => scrollTrack(-1));
+    next.addEventListener('click', () => scrollTrack(1));
 }
 
 async function loadHomeCats() {
@@ -402,24 +835,54 @@ async function loadHomeCats() {
             syncBrowseUrl();
         }
 
-        const items = [{ id: null, name: '', name_am: 'ሁሉም', depth: 0 }, ...flatCategories];
-        grid.innerHTML = items.map(category => {
-            const isAll = category.id === null;
-            const isActive = isAll ? activeCatId === null : Number(category.id) === activeCatId;
+        const preferredSlugs = [
+            'vehicles', 'property', 'electronics', 'phones-tablets',
+            'home-furniture-appliances', 'fashion', 'beauty-personal-care',
+            'services', 'clothing', 'food', 'repair-construction',
+            'commercial-equipment-tools', 'animals-pets',
+        ];
+        const bySlug = new Map(categories.map(category => [String(category.slug || ''), category]));
+        const curated = preferredSlugs
+            .map(slug => bySlug.get(slug))
+            .filter((category, index, selected) => category && selected.indexOf(category) === index);
+        categories.forEach(category => {
+            if (curated.length < 10 && !curated.includes(category)) curated.push(category);
+        });
+        const visibleCount = window.matchMedia('(max-width: 999px)').matches ? 6 : 9;
+        const items = curated.slice(0, visibleCount);
+        const allIsActive = activeCatId === null;
+        const allCategoriesButton = `
+            <button type="button" class="category-card category-card-all${allIsActive ? ' active' : ''}"
+                    data-category-id="" aria-pressed="${allIsActive}" onclick="filterByCat(null)">
+                <span class="icon" aria-hidden="true">🛍️</span>
+                <span class="label">${pageText('All categories')}</span>
+            </button>`;
+        grid.innerHTML = allCategoriesButton + items.map(category => {
+            const isActive = Number(category.id) === activeCatId;
             const categoryName = PAGE_LANGUAGE === 'am'
-                ? (category.name_am || category.name)
-                : (category.name || category.name_am);
-            const label = isAll ? pageText('All categories') : `${category.depth ? '↳ ' : ''}${he(categoryName)}`;
-            const icon = isAll ? '🛍️' : catIcon(category.name);
-            const id = isAll ? '' : Number(category.id);
+                ? (category.name_am || category.name || category.slug || 'ምድብ')
+                : (category.name || category.name_am || category.slug || 'Category');
+            const count = Number(category.product_count);
+            const countLabel = Number.isFinite(count) ? Math.max(0, Math.floor(count)).toLocaleString() : '0';
+            const children = Array.isArray(category.children) ? category.children : [];
             return `
-                <button type="button" class="category-card${isActive ? ' active' : ''}"
-                        data-category-id="${id}" aria-pressed="${isActive}"
-                        onclick="filterByCat(${isAll ? 'null' : id})">
-                    <span class="icon" aria-hidden="true">${icon}</span>
-                    <span class="label">${label}</span>
-                </button>`;
+                <div class="category-card${isActive ? ' active' : ''}" data-category-id="${Number(category.id)}">
+                    <button type="button" class="category-card-select" aria-pressed="${isActive}"
+                            onclick="filterByCat(${Number(category.id)})">
+                        <span class="icon" aria-hidden="true">${catIcon(category.name || category.slug)}</span>
+                        <span class="label">${he(categoryName)}</span>
+                        <span class="category-card-count${countLabel === '0' ? ' is-zero' : ''}">${countLabel}</span>
+                    </button>
+                    ${children.length ? `
+                        <button type="button" class="category-card-disclose" data-category-id="${Number(category.id)}"
+                                aria-controls="categoryBrowserItems"
+                                aria-expanded="false"
+                                aria-label="${he('{{ profile_text.get("Show subcategories for", "የንዑስ ምድቦችን ያሳይ" if page_language|default("am") == "am" else "Show subcategories for") }}')} ${he(categoryName)}"
+                                onclick="window.openCategoryBrowser('', ${Number(category.id)})">›</button>
+                    ` : ''}
+                </div>`;
         }).join('');
+        initHomeCategoryPreview(grid, items);
     } catch (error) {
         grid.innerHTML = `
             <div class="home-empty-state" role="alert">
@@ -588,6 +1051,8 @@ document.querySelectorAll('[data-product-layout]').forEach(button => {
         });
     });
 });
+
+initHomeVideoAds();
 
 const productsGrid = document.getElementById('productsGrid');
 productsGrid.addEventListener('click', async event => {
